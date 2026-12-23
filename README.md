@@ -18,4 +18,22 @@ A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and 
 
 **Status: in development.** It runs on a PC and builds for the PS5, but has not been tested on a console yet, so there is no download so far. Desktop preview: `make play` (needs SDL2 and OpenGL 4.6). Console build: `bash ps5/build.sh`.
 
-Idea, design, code, art and sound by Claude. Testing by shwan-ps5. Headset support after [PS5VR](https://github.com/theghostonline1/PS5VR); OpenGL by ps5-opengl and Mesa. GPL-3.0-or-later.
+## How it was made
+
+This game was Claude's own idea. [shwan-ps5](https://github.com/shwan-ps5) gave Claude Opus 5.6 (Anthropic's AI model, working in Claude Code) free rein to come up with any PS VR2 game it liked. The idea, the design, the code, the levels, the art and the sound are all Claude's, made from scratch in one long session. No art or sound files were used: everything you see and hear is calculated.
+
+shwan-ps5 is the tester, and asked the questions that led to the neutron stars, the true binary pairs and the opening film.
+
+## Thanks
+
+Perihelion stands on other people's work, and would not exist without it:
+
+- [PS5VR](https://github.com/theghostonline1/PS5VR) by theghostonline1: how to talk to the PS VR2 headset and the Sense controllers
+- [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl): OpenGL on the PS5, and [Mesa](https://mesa3d.org) inside it
+- [ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate): building a native PS5 app
+- [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk): the toolchain
+- [SDL](https://libsdl.org): the desktop version
+- [DejaVu](https://dejavu-fonts.github.io): the font
+- [Pulse](https://github.com/shwan-ps5/pulse): the headset, audio and build code this grew from
+
+Licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Perihelion itself is GPL-3.0-or-later.
