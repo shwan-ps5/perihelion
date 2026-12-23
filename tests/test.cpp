@@ -49,6 +49,7 @@ int main() {
     CHECK(std::fabs(l.cradle.x) < 0.6f && l.cradle.y > 0.8f && l.cradle.y < 1.75f, "%zu %s cradle at %.2f %.2f", i, l.name, l.cradle.x, l.cradle.y);
     for (const Body &b : l.bodies)
       if (b.movable) CHECK(len(b.sol - V3{0, 1.4f, 0}) < 1.1f && len(b.pos - V3{0, 1.4f, 0}) < 1.1f, "%zu %s sun out of reach", i, l.name);
+    CHECK(l.cradle.y - l.throwV.y / kPullGain > kLap - 0.01f, "%zu %s: the hand goes down to %.2f, into a lap", i, l.name, l.cradle.y - l.throwV.y / kPullGain);
     CHECK(len(l.throwV) <= kMaxSpeed && l.throwV.x == l.throwV.x, "%zu speed", i);
     Flight s; s.p = l.cradle, s.v = l.throwV;
     CHECK(!fly(l, {}, s), "%zu %s: solved without gravity", i, l.name);
@@ -128,6 +129,20 @@ int main() {
     h[0].pos = {9, 9, 9}; run(0.05f);
     CHECK(p.bodies[0].pos.x <= 0.9f && p.bodies[0].pos.y <= 2.0f, "sun out of reach");
     for (float a : p.litAt) CHECK(a < 0, "star still lit");
+    // help grows with the misses, until holding the known throw shows every star touched, on every level without moved suns
+    CHECK(p.previewTime() < 0.8f, "too much help at once");
+    for (size_t i = 0; i < levels().size(); i++) {
+      const Level &m = levels()[i];
+      if (m.bodies[0].movable || m.bodies[0].kind == Body::Pulsar) continue;
+      play::Play q;
+      q.start(m), q.throws = 11;
+      play::Hand g[2];
+      std::vector<play::Event> v;
+      g[1].tracked = true, g[1].pos = m.cradle, g[1].trigger = true, q.update(1 / 60.0f, g, v);
+      g[1].pos = m.cradle - m.throwV * (1 / kPullGain), q.update(1 / 60.0f, g, v);
+      CHECK(q.aimLit == (1u << m.stars.size()) - 1, "%zu %s: the shown path misses a star", i, m.name);
+      CHECK(count(v, play::Event::Aimed) == 1, "%zu aimed events", i);
+    }
   }
   // 6. the Orrery: suns made and dropped, a comet in orbit keeps singing, never more than the maximum
   {

@@ -143,6 +143,7 @@ void react(const std::vector<play::Event> &events) {
   for (const E &e : events) switch (e.kind) {
     case E::Take: synth::play(synth::Pluck, synth::note(w, 2), 0.6f, panOf(e.pos)), buzz(e.side, 0.25f); break;
     case E::Tick: synth::play(synth::Tick, 500 + 90.0f * e.index, 0.35f, panOf(e.pos)), buzz(e.side, 0.10f + 0.03f * e.index); break;
+    case E::Aimed: synth::play(synth::Pluck, synth::note(w, 4 + 2 * e.index), 0.35f, panOf(e.pos)), buzz(e.side, 0.3f); break;
     case E::Cancel: synth::play(synth::Tick, 260, 0.5f, panOf(e.pos)); break;
     case E::Launch: synth::play(synth::Whoosh, 500 + 700 * e.power, 0.5f + 0.5f * e.power, panOf(e.pos)), buzz(e.side, 0.5f + 0.4f * e.power); break;
     // the tune climbs with every star of the try; the last one lands on the octave
@@ -207,7 +208,7 @@ std::string optionRow(int i) {
   return "BACK";
 }
 const char *optionHelp(int i) {
-  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "DOTS SHOW THE START OF THE PATH WHILE YOU PULL", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
+  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "DOTS SHOW THE PATH WHILE YOU PULL, FURTHER AFTER EVERY MISS", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
                                     "THE NET BELOW, BENT BY EVERY SUN", " ", " ", "TRY ANY SKY WITHOUT SOLVING THE ONES BEFORE", "ANY BUTTON ENDS IT", " "};
   return h[i];
 }
@@ -460,13 +461,23 @@ void compose(render::Scene &s) {
     if (clockT - shownAt < 14) text("TRIGGER: COMET     GRIP: SUN     CROSS THE RING TO SING", 2.30f, 0.07f, kSoft);
   } else {
     const int w = levelNo / orbit::kPerWorld, i = levelNo % orbit::kPerWorld;
+    // the words hang behind the sky: high enough that nothing of the level stands in front of them
+    float lift = 0;
+    auto clear = [&](V3 p, float r) {
+      const float k = 2.3f / std::max(0.3f, -p.z);
+      if (std::fabs(p.x) * k < 0.9f) lift = std::max(lift, 1.6f + (p.y + r - 1.6f) * k - 2.10f);
+    };
+    for (V3 q : game.level.stars) clear(q, 0.08f);
+    for (const orbit::Body &b : game.level.bodies) clear(b.pos, b.orbitR + 0.07f);
+    lift = std::min(lift, 0.9f);
+    auto high = [&](const std::string &t, float y, float em, const float *c, float x = 0, float z = -2.3f) { text(t, y > 1.5f ? y + lift : y, em, c, x, z); };
     if (game.solved()) {
-      text(game.level.name, 2.42f, 0.16f, kGold);
-      text(game.throws == 1 ? "LIT WITH A SINGLE THROW" : "LIT WITH " + std::to_string(game.throws) + " THROWS", 2.27f, 0.07f, kSoft);
-      if (!demo && game.clock - game.solvedAt > 1.6f) text("TRIGGER: THE NEXT SKY", 0.52f, 0.075f, kSoft, 0, -1.9f);
+      high(game.level.name, 2.42f, 0.16f, kGold);
+      high(game.throws == 1 ? "LIT WITH A SINGLE THROW" : "LIT WITH " + std::to_string(game.throws) + " THROWS", 2.27f, 0.07f, kSoft);
+      if (!demo && game.clock - game.solvedAt > 1.6f) high("TRIGGER: THE NEXT SKY", 0.52f, 0.075f, kSoft, 0, -1.9f);
     } else {
-      text(game.level.name, 2.42f, 0.11f, kWhite);
-      text(std::string(orbit::kWorldNames[w]) + "  " + std::to_string(i + 1) + " OF 6", 2.31f, 0.055f, kDim);
+      high(game.level.name, 2.42f, 0.11f, kWhite);
+      high(std::string(orbit::kWorldNames[w]) + "  " + std::to_string(i + 1) + " OF 6", 2.31f, 0.055f, kDim);
       // a first word about each new thing; the opening sky teaches the sling step by step
       const char *say = nullptr;
       if (demo) say = "ANY BUTTON: BACK TO THE MENU";
@@ -477,8 +488,10 @@ void compose(render::Scene &s) {
                                                            "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE", "ITS GAS IS SOFT. SOON AFTER YOU LET GO, IT BLOWS UP"};
         say = intro[w];
       } else if (levelNo == 27 && game.throws < 3) say = "TWO SUNS DANCE ROUND ONE EMPTY POINT";
-      if (say) text(say, 2.17f, 0.062f, kGold);
-      else if (game.throws) text(std::to_string(game.throws) + (game.throws == 1 ? " THROW" : " THROWS"), 2.19f, 0.055f, kDim);
+      if (!say && !demo && !throwing && preview && game.throws >= 3 && game.throws < 6) say = "THE DOTS REACH FURTHER WITH EVERY TRY";
+      if (!say && !demo && game.throws >= 12) say = "STUCK? PAUSE, AND SKIP TO THE NEXT";
+      if (say) high(say, 2.17f, 0.062f, kGold);
+      else if (game.throws) high(std::to_string(game.throws) + (game.throws == 1 ? " THROW" : " THROWS"), 2.19f, 0.055f, kDim);
     }
   }
   if (vrOn && !centred && clockT < 40 && !inPlay && screen != Screen::Intro) text("PRESS R3 TO CENTRE THE VIEW", 2.95f, 0.07f, kGold);

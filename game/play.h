@@ -14,7 +14,7 @@ struct Hand {
   bool trigger = false, grip = false, tracked = false;
 };
 struct Event {
-  enum Kind { Take, Tick, Launch, Cancel, Star, Burnt, Lost, Solved, SunTaken, SunDropped, SunGone, Gate, Note, Beat, Swallowed, Nova } kind;
+  enum Kind { Take, Tick, Launch, Cancel, Star, Burnt, Lost, Solved, SunTaken, SunDropped, SunGone, Gate, Note, Beat, Swallowed, Nova, Aimed } kind;  // Aimed: the shown path has come to touch one more star (index = how many)
   int side = -1;    // hand, or -1
   int index = 0;    // Star: how many are lit now (1..). Note: step of the scale. Tick: 0..10 how far the pull is
   V3 pos;
@@ -27,7 +27,7 @@ struct Comet {
 };
 constexpr int kTrail = 150, kMaxComets = 12, kMaxSuns = 4;
 constexpr float kSlow = 0.6f;                      // game seconds per real one: comets glide, and a tune has time to be heard
-constexpr float kPullGain = 6.0f;                  // launch speed per metre pulled back
+using orbit::kPullGain;
 constexpr float kGrabCradle = 0.17f, kGrabSun = 0.16f;
 
 class Play {
@@ -47,6 +47,9 @@ class Play {
   std::vector<std::vector<V3>> ghosts;  // the paths of the last few tries
   std::vector<V3> path;                 // the whole path of the present try, then of the solution
   std::vector<V3> aim;                  // the preview
+  uint32_t aimLit = 0;                  // stars the shown path touches, a bit each
+  // s of path shown. it grows with every miss after the second, so nobody is stuck: in the end the whole way is seen before letting go
+  float previewTime() const { return orrery ? 0.75f : std::fmin(4.0f, 0.75f + 0.4f * std::fmax(0.0f, throws - 2.0f)); }
   std::vector<float> litAt;             // per star: s (clock) when it woke, < 0 asleep
   float clock = 0, solvedAt = -1;
   float sky = 0;                        // the sky's time, in physics steps: what the pulsars turn by

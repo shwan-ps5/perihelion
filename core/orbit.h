@@ -52,6 +52,8 @@ struct Level {
   std::vector<V3> stars;   // in the order the known solution wakes them (= melody order)
   std::vector<Gate> gates;
 };
+constexpr float kPullGain = 6.0f;  // launch speed per metre the sling is pulled back
+constexpr float kLap = 1.10f;       // the sling hand never has to go below this (m; the head is at 1.6): a player in a chair has a lap
 constexpr int kWorlds = 9, kPerWorld = 6;
 const std::vector<Level> &levels();  // kWorlds * kPerWorld, from levels.inc (tools/forge.cpp)
 extern const char *const kWorldNames[kWorlds];

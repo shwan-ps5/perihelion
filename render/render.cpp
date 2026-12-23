@@ -691,7 +691,8 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     const Rgb c = lit ? kGold : kIce;
     m.mesh(crystal, move(at) * turn({0, 1, 0}, t * (0.5f + lit * 1.4f) + i) * scaled(size, size, size), 3, c, lit * (0.9f + flash) + 0.10f * pulse(t + i, 1.6f));
     const V3 f = unit(g.eye - at), x = unit(cross({0, 1, 0.001f}, f)), y = cross(f, x);
-    if (!lit) g.circle(at, x, y, kStarReach, 0.0022f, kIce * (0.20f + 0.10f * pulse(t + i, 1.6f)), 36), g.spot(at, 0.075f, kIce * 0.16f);
+    if (!lit && (p.aimLit >> i & 1)) g.circle(at, x, y, kStarReach, 0.005f, kGold * 0.9f, 36), g.spot(at, 0.10f, kGold * 0.45f);  // the path being aimed goes through it
+    else if (!lit) g.circle(at, x, y, kStarReach, 0.0022f, kIce * (0.20f + 0.10f * pulse(t + i, 1.6f)), 36), g.spot(at, 0.075f, kIce * 0.16f);
     else {
       g.spot(at, 0.13f, kGold * (0.5f * bright)), g.rays(at, 0.10f + 0.22f * flash, kGold * (0.7f + flash), 4, 0.785f + 0.2f * std::sin(t));
       if (age < 1.2f) g.circle(at, x, y, kStarReach + age * 0.32f, 0.006f, kGold * (1.1f * std::exp(-age * 3)), 40);

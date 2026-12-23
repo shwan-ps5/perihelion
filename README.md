@@ -16,7 +16,7 @@ A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and 
 
 **Controls**: trigger, take and launch a comet. Grip, carry a hooped sun. Options or Triangle, pause. Circle or Square, call the comet back. R3 or L3, centre the view.
 
-**Status: in development.** It runs on a PC and builds for the PS5, but has not been tested on a console yet, so there is no download so far. Desktop preview: `make play` (needs SDL2 and OpenGL 4.6). Console build: `bash ps5/build.sh`.
+**Status: beta.** It runs at a steady 60 frames a second on a PS5 Pro with firmware support as listed in `platform/vr_exports.h`; other consoles are untested. Play it standing or sitting: press R3 to centre the view. Desktop preview: `make play` (needs SDL2 and OpenGL 4.6). Console build: `bash ps5/build.sh`.
 
 ## How it was made
 

@@ -70,15 +70,17 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
       const int t = (int)(power * 10);
       if (!throwing && t != tick) tick = t, say(Event::Tick, c, t, h.pos, power);
       aim.clear();
+      const uint32_t touched = aimLit;
+      aimLit = 0;
       if (!throwing && preview && len(v) > 0.25f) {
         Flight f;
         f.p = anchor, f.v = v, f.sky = sky;
-        Level bare = level;
-        bare.stars.clear();
-        fly(bare, bodies, f, &aim, 8, 0.75f);
+        fly(level, bodies, f, &aim, 8, previewTime());
+        aimLit = f.lit;
+        if (__builtin_popcount(aimLit) > __builtin_popcount(touched)) say(Event::Aimed, c, __builtin_popcount(aimLit), h.pos);
       }
       if (let) {
-        holder = -1, aim.clear();
+        holder = -1, aim.clear(), aimLit = 0;
         if (len(v) < 0.25f) say(Event::Cancel, c, 0, h.pos);
         else {
           if (!orrery) endTry(), comets.clear();

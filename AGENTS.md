@@ -49,6 +49,10 @@ any button ends it, Options > SEE THE OPENING AGAIN. In VR it waits up to 12 s f
 order: solid -> baked sky at the far plane -> stars -> net -> one additive batch -> text. GL on the console does not clip at the eye plane: short pieces, drop near ones.
 no bloom in the headset: glows are sprites. nebula baked per world into a 1536^2 octahedral map (bakeSky). Both eyes ~2-3 ms on a laptop Iris Xe.
 
-## unverified on hardware (first test should answer)
+## first console test (2026-12-23, PS5 Pro, player seated)
+Ran first time: 60 fps, 5.5-6.2 ms a frame, tracking fine. Player stuck on The Heron: the pull went to 0.93 m, into the lap. => kLap (centre() lifts such skies), and a preview that
+grows with the misses, stars that glow when the aimed path touches them (Play::previewTime, aimLit, Event::Aimed).
+
+## unverified on hardware (not reported yet)
 frame rate and any picture at all on the console; baking to a texture in VR; haptics felt or not; reach of cradle and suns for a real arm; sling accuracy; text size;
 grip = L1/R1 bits; whether losing tracking mid-pull behaves. ideas waiting for that: 4x MSAA in the headset, a gentler or longer preview, more worlds.

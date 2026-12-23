@@ -86,7 +86,10 @@ static void centre(Level &l) {
   for (const Body &b : l.bodies) cover(b.pos, b.orbitR), cover(b.sol, b.orbitR);
   for (V3 s : l.stars) cover(s, 0);
   for (const Gate &g : l.gates) cover(g.a, 0), cover(g.b, 0);
-  const V3 by = {-(lo[0] + hi[0]) / 2, kCentre.y + 0.05f - (lo[1] + hi[1]) / 2, 0};
+  float up = kCentre.y + 0.05f - (lo[1] + hi[1]) / 2;
+  const float hand = l.cradle.y - std::fmax(0.0f, l.throwV.y) / kPullGain;  // the lowest the solution takes the hand
+  up = std::fmax(up, kLap - hand);
+  const V3 by = {-(lo[0] + hi[0]) / 2, up, 0};
   l.cradle = l.cradle + by;
   for (Body &b : l.bodies) b.pos = b.pos + by, b.sol = b.sol + by;
   for (V3 &s : l.stars) s = s + by;
