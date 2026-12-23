@@ -13,6 +13,7 @@ struct Text {
   std::string s;
   float x, y, z, em;      // centre; em = height of the letters' square, m
   float c[3];
+  float a = 1;            // 0 unseen .. 1 solid
 };
 struct HandPose {
   bool shown = false;
@@ -29,6 +30,7 @@ struct Scene {
   float sheet = 1;        // 0 hides the sheet of space
   bool hdr = false;       // bloom follows (TV)
   bool ghosts = true;
+  float intro = -1;       // >= 0: s into the opening film (game/intro.h), drawn over the title's own scene
 };
 
 bool init();

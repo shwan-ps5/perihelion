@@ -12,7 +12,7 @@ build/obj/%.o: %.cpp $(wildcard */*.h) core/levels.inc
 	$(CXX) $(FLAGS) -Iplatform $(shell pkg-config --cflags sdl2) -c $< -o $@
 play: build/perihelion
 	./build/perihelion $(ARGS)
-build/test: tests/test.cpp game/play.cpp core/orbit.cpp core/levels.inc core/orbit.h game/play.h
+build/test: tests/test.cpp game/play.cpp core/orbit.cpp core/levels.inc core/orbit.h game/play.h game/intro.h
 	@mkdir -p build
 	$(CXX) $(FLAGS) -o $@ tests/test.cpp game/play.cpp core/orbit.cpp
 test: build/test

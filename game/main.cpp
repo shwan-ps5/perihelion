@@ -14,6 +14,7 @@
 #include "../platform/vr.h"
 #include "../platform/vr_eyes.h"
 #include "../render/render.h"
+#include "intro.h"
 #include "play.h"
 #include "synth.h"
 
@@ -26,12 +27,14 @@ extern "C" const size_t ps5_opengl_heap_size = 512u * 1024u * 1024u;
 #endif
 
 namespace {
-enum class Screen { Title, Levels, Playing, Pause, Options, Help, Credits };
+enum class Screen { Intro, Title, Levels, Playing, Pause, Options, Help, Credits };
 Screen screen = Screen::Title, optionsFrom = Screen::Title;
 play::Play game, backdrop;          // the one being played; the little sky behind the menus
 int levelNo = 0, sel = 0, pageNo = 0;
 bool bare = false, cover = false;  // pictures without words (launcher art)
 bool demo = false, quit = false, vrOn = false, centred = false;
+bool seen = false;   // the opening film has been shown (saved)
+float introT = 0;
 float demoT = 0, demoEnd = 0, clockT = 0, shownAt = 0;
 struct Best { int throws = 0; } best[orbit::kWorlds * orbit::kPerWorld];  // 0 = not solved
 constexpr int kLevels = orbit::kWorlds * orbit::kPerWorld;
@@ -45,6 +48,7 @@ render::HandPose poses[2];
 void save() {
   if (FILE *f = std::fopen(STORAGE "save.txt", "w")) {
     std::fprintf(f, "o %d %d %d %d %d %d %d\n", throwing, preview, ghosts, openAll, musicVol, fxVol, sheet);
+    if (seen) std::fprintf(f, "i 1\n");
     for (int i = 0; i < kLevels; i++)
       if (best[i].throws) std::fprintf(f, "p %d %d\n", i, best[i].throws);
     std::fclose(f);
@@ -59,7 +63,8 @@ void load() {
     char line[128];
     while (std::fgets(line, sizeof line, f)) {
       int a, b, v[7];
-      if (std::sscanf(line, "p %d %d", &a, &b) == 2 && a >= 0 && a < kLevels && b > 0) best[a].throws = b;
+      if (line[0] == 'i') seen = true;
+      else if (std::sscanf(line, "p %d %d", &a, &b) == 2 && a >= 0 && a < kLevels && b > 0) best[a].throws = b;
       else if (std::sscanf(line, "o %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6) == 7)
         throwing = v[0], preview = v[1], ghosts = v[2], openAll = v[3], musicVol = std::clamp(v[4], 0, 10), fxVol = std::clamp(v[5], 0, 10), sheet = std::clamp(v[6], 0, 1);
     }
@@ -178,13 +183,14 @@ void startLevel(int n) {
   go(Screen::Playing);
 }
 void startDemo() { demo = true, startLevel((int)(clockT * 7) % kLevels); }
+void startIntro() { introT = 0, synth::hum(220, 0, 0), synth::mood(0), synth::volume(0, fxVol / 10.0f), go(Screen::Intro); }
 void toTitle() { demo = false, synth::hum(220, 0, 0), synth::mood(0), go(Screen::Title); }
 
 std::vector<std::string> pauseRows() {
   if (game.orrery) return {"CARRY ON", "CLEAR THE COMETS", "START AGAIN", "OPTIONS", "LEAVE"};
   return {"CARRY ON", "START THIS SKY AGAIN", "SKIP TO THE NEXT", "OPTIONS", "CHOOSE A SKY", "LEAVE"};
 }
-const int kOptions = 8;
+const int kOptions = 9;
 std::string bar(int v) { return "< " + std::string(v, '|') + std::string(10 - v, '.') + " >"; }
 std::string optionRow(int i) {
   auto on = [](const char *n, bool v) { return std::string(n) + (v ? "   ON" : "   OFF"); };
@@ -196,12 +202,13 @@ std::string optionRow(int i) {
     case 4: return "MUSIC   " + bar(musicVol);
     case 5: return "SOUNDS   " + bar(fxVol);
     case 6: return on("OPEN EVERY WORLD", openAll);
+    case 7: return "SEE THE OPENING AGAIN";
   }
   return "BACK";
 }
 const char *optionHelp(int i) {
   static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "DOTS SHOW THE START OF THE PATH WHILE YOU PULL", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
-                                    "THE NET BELOW, BENT BY EVERY SUN", " ", " ", "TRY ANY SKY WITHOUT SOLVING THE ONES BEFORE", " "};
+                                    "THE NET BELOW, BENT BY EVERY SUN", " ", " ", "TRY ANY SKY WITHOUT SOLVING THE ONES BEFORE", "ANY BUTTON ENDS IT", " "};
   return h[i];
 }
 void setOption(int i, int dir) {
@@ -216,6 +223,36 @@ void setOption(int i, int dir) {
   apply(), save();
 }
 
+// the opening's sound. t0, t: the span of film since the last frame
+void introSound(float t0, float t) {
+  using namespace intro;
+  const float width = render::textWidth("PERIHELION", kTitleEm), fx = fxVol / 10.0f;
+  auto now = [&](float at) { return t0 < at && t >= at; };
+  synth::volume(musicVol / 10.0f * ramp(t, kIgnite, kIgnite + 2.5f), fx);  // silence until the sun wakes
+  const V3 head = {0, 1.6f, 0}, p = intro::comet(t, width), v = (p - intro::comet(t - 0.02f, width)) * 50, d = p - head;
+  const float far = len(d), away = dot(v, d) / std::max(0.2f, far);  // the pitch falls as it goes by, as a passing train's does
+  synth::hum((190 + 45 * std::min(4.0f, len(v))) * (1 - 0.09f * std::clamp(away, -4.0f, 4.0f)), std::min(1.1f, 0.75f / (0.35f + 0.55f * far)) * cometLight(t) * (t > kWord - 0.5f ? 0.45f : 1), std::clamp(d.x / std::max(0.4f, far), -1.0f, 1.0f));
+  if (now(0.4f)) synth::play(synth::Shimmer, synth::note(0, 7), 0.45f, 0);
+  if (now(kPass - 0.55f)) synth::play(synth::Whoosh, 420, 1.1f, 0.8f), synth::play(synth::Whoosh, 900, 0.7f, 0.5f, 0.35f);
+  if (now(kPass)) vr::haptic(1, 0.6f);
+  if (now(kIgnite)) {
+    synth::play(synth::Thud, 38, 1.4f, 0), synth::play(synth::Thud, 57, 0.8f, 0, 0.08f), synth::play(synth::Whoosh, 220, 1.1f, 0), synth::play(synth::Whoosh, 700, 0.6f, 0, 0.25f);
+    for (int i = 0; i < 4; i++) synth::play(synth::Shimmer, synth::note(0, i * 2 + (i > 2)), 0.6f, i % 2 ? 0.6f : -0.6f, 0.3f + 0.12f * i);
+    vr::haptic(0, 0.8f), vr::haptic(1, 0.8f);
+  }
+  for (int i = 0; i < kLetters; i++)
+    if (now(letterAt(i))) {
+      const float hz = synth::note(0, kTune[i]), pan = letterX(i, 1.6f);
+      synth::play(synth::Bell, hz, 0.85f, pan), synth::play(synth::Pluck, hz / 2, 0.5f, pan);
+      vr::haptic(i >= kLetters / 2, 0.25f);
+    }
+  if (now(kWhole)) {
+    for (int i = 0; i < 8; i++) synth::play(synth::Shimmer, synth::note(0, 2 + i * 2 - i / 3), 0.6f, i % 2 ? 0.5f : -0.5f, i * 0.07f);
+    synth::play(synth::Bell, synth::note(0, 0) / 2, 1.0f, 0), synth::play(synth::Thud, 44, 0.8f, 0);
+    vr::haptic(0, 0.6f), vr::haptic(1, 0.6f);
+  }
+}
+
 void frameLogic(float dt, const Nav &nav) {
   clockT += dt;
   const int rows = screen == Screen::Title ? 7 : screen == Screen::Pause ? (int)pauseRows().size() : screen == Screen::Options ? kOptions : 0;
@@ -223,9 +260,19 @@ void frameLogic(float dt, const Nav &nav) {
     if (nav.up) sel = (sel + rows - 1) % rows;
     if (nav.down) sel = (sel + 1) % rows;
   }
-  if ((nav.up || nav.down || nav.left || nav.right) && screen != Screen::Playing) synth::play(synth::Tick, 700, 0.35f, 0);
-  if (nav.select && screen != Screen::Playing) synth::play(synth::Pluck, synth::note(0, 5), 0.5f, 0);
+  if ((nav.up || nav.down || nav.left || nav.right) && screen != Screen::Playing && screen != Screen::Intro) synth::play(synth::Tick, 700, 0.35f, 0);
+  if (nav.select && screen != Screen::Playing && screen != Screen::Intro) synth::play(synth::Pluck, synth::note(0, 5), 0.5f, 0);
   switch (screen) {
+    case Screen::Intro: {
+      const float before = introT;
+      introT += dt;
+      introSound(before, introT);
+      if (introT >= intro::kEnd || nav.select || nav.back || nav.pause) {
+        if (!seen) seen = true, save();
+        apply(), toTitle();
+      }
+      break;
+    }
     case Screen::Title:
       if (nav.select) {
         if (sel == 0) {  // the first sky not lit yet
@@ -262,7 +309,8 @@ void frameLogic(float dt, const Nav &nav) {
     }
     case Screen::Options:
       if (sel == kOptions - 1 ? nav.select : false) go(optionsFrom);
-      else if (sel < kOptions - 1 && (nav.left || nav.right || nav.select)) setOption(sel, nav.right - nav.left);
+      else if (sel == kOptions - 2) { if (nav.select) startIntro(); }
+      else if (sel < kOptions - 2 && (nav.left || nav.right || nav.select)) setOption(sel, nav.right - nav.left);
       if (nav.back) go(optionsFrom);
       break;
     case Screen::Pause:
@@ -336,23 +384,31 @@ void compose(render::Scene &s) {
     s.texts.push_back({t, x, y, z, em * k, {c[0], c[1], c[2]}});
   };
   s.clock = clockT, s.sheet = (float)sheet, s.ghosts = ghosts;
-  s.world = screen == Screen::Title || screen == Screen::Help || screen == Screen::Credits ? 0 : game.orrery && screen != Screen::Levels ? 5 : levelNo / orbit::kPerWorld;
+  s.world = screen == Screen::Title || screen == Screen::Intro || screen == Screen::Help || screen == Screen::Credits ? 0 : game.orrery && screen != Screen::Levels ? 5 : levelNo / orbit::kPerWorld;
   for (int c = 0; c < 2; c++) s.hands[c] = hands[c], s.poses[c] = poses[c];
-  const bool inPlay = screen == Screen::Playing;
+  if (screen == Screen::Intro) s.intro = introT;
+  const bool inPlay = screen == Screen::Playing, title = screen == Screen::Title || screen == Screen::Intro;
   if (inPlay) s.play = &game;
   else s.play = &backdrop, s.offset = {0, 0.55f, -3.4f};
-  if (screen == Screen::Title) s.offset = {0, 0.60f, -3.0f}, s.sheet = 0;
+  if (title) s.offset = {0, 0.60f, -3.0f}, s.sheet = 0;
   else if (!inPlay) s.play = nullptr;
 
-  if (screen == Screen::Title) {
-    text("PERIHELION", 2.62f, 0.34f, kWhite);
-    text("THE CLOSEST A COMET COMES TO ITS SUN", 2.36f, 0.075f, kDim);
+  if (title) {
+    // the opening ends on this very picture: first the name, then the rest
+    const float name = s.intro < 0 ? 1 : intro::ramp(s.intro, intro::kWhole + 0.1f, intro::kWhole + 0.9f), rest = s.intro < 0 ? 1 : intro::ramp(s.intro, intro::kMenu, intro::kEnd - 0.2f);
+    const auto &all = text;
+    auto faded = [&](const std::string &t, float y, float em, const float *c) {
+      const float k = y > 2.5f ? name : rest, warm = y > 2.5f && s.intro >= 0 ? 1 - intro::ramp(s.intro, intro::kWhole + 0.3f, intro::kWhole + 1.6f) : 0, f[3] = {c[0], c[1] * (1 - 0.14f * warm), c[2] * (1 - 0.5f * warm)};
+      if (k > 0.02f) all(t, y, em, f, 0, -2.3f), s.texts.back().a = k;
+    };
+    faded("PERIHELION", intro::kTitleY, intro::kTitleEm, kWhite);
+    faded("THE CLOSEST A COMET COMES TO ITS SUN", 2.36f, 0.075f, kDim);
     int lit = 0;
     for (const Best &b : best) lit += b.throws > 0;
     const std::string rows[7] = {lit ? "CONTINUE" : "BEGIN", "CHOOSE A SKY", "THE ORRERY", "WATCH", "HOW TO PLAY", "OPTIONS", "CREDITS AND QUIT"};
-    for (int i = 0; i < 7; i++) text(rows[i], 1.42f - 0.125f * i, i == sel ? 0.115f : 0.095f, i == sel ? kGold : kSoft);
+    for (int i = 0; i < 7; i++) faded(rows[i], 1.42f - 0.125f * i, i == sel ? 0.115f : 0.095f, i == sel ? kGold : kSoft);
     static const char *help[7] = {"", "", "FREE PLAY: MAKE SUNS, THROW COMETS, AND LISTEN", "THE SKIES SOLVE THEMSELVES", "", "", ""};
-    text(sel == 0 && lit ? std::to_string(lit) + " OF " + std::to_string(kLevels) + " SKIES LIT" : help[sel], 0.50f, 0.06f, kDim);
+    faded(sel == 0 && lit ? std::to_string(lit) + " OF " + std::to_string(kLevels) + " SKIES LIT" : help[sel], 0.50f, 0.06f, kDim);
   } else if (screen == Screen::Levels) {
     const int w = levelNo / orbit::kPerWorld, i = levelNo % orbit::kPerWorld;
     text("CHOOSE A SKY", 2.42f, 0.17f, kWhite);
@@ -386,7 +442,7 @@ void compose(render::Scene &s) {
     text(std::string("LEFT AND RIGHT: PAGE ") + std::to_string(pageNo + 1) + " OF 3", 0.80f, 0.052f, kDim);
   } else if (screen == Screen::Options) {
     text("OPTIONS", 2.36f, 0.17f, kWhite);
-    for (int i = 0; i < kOptions; i++) text(optionRow(i), 2.02f - 0.14f * i, i == sel ? 0.105f : 0.088f, i == sel ? kGold : kSoft);
+    for (int i = 0; i < kOptions; i++) text(optionRow(i), 2.06f - 0.132f * i, i == sel ? 0.105f : 0.088f, i == sel ? kGold : kSoft);
     text(optionHelp(sel), 0.80f, 0.058f, kDim);
   } else if (screen == Screen::Credits) {
     text(pageNo ? "EVERY SKY IS LIT" : "PERIHELION", 2.40f, 0.18f, pageNo ? kGold : kWhite);
@@ -425,7 +481,7 @@ void compose(render::Scene &s) {
       else if (game.throws) text(std::to_string(game.throws) + (game.throws == 1 ? " THROW" : " THROWS"), 2.19f, 0.055f, kDim);
     }
   }
-  if (vrOn && !centred && clockT < 40 && !inPlay) text("PRESS R3 TO CENTRE THE VIEW", 2.95f, 0.07f, kGold);
+  if (vrOn && !centred && clockT < 40 && !inPlay && screen != Screen::Intro) text("PRESS R3 TO CENTRE THE VIEW", 2.95f, 0.07f, kGold);
 }
 
 void drawEyes(const vr::Frame &f, render::Scene &s) {
@@ -480,10 +536,11 @@ int film(const char *out) {
   std::vector<unsigned char> px((size_t)w * h * 3);
   std::vector<float> snd(1600);
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  const int show[] = {-1, 4, 16, 23, 27, 35, 37, 43, 49, 53, -2};
+  const int show[] = {-3, -1, 4, 16, 23, 27, 35, 37, 43, 49, 53, -2};
   for (int part : show) {
-    float seconds = 4.5f;
-    if (part == -1) go(Screen::Title);
+    float seconds = 2.5f;
+    if (part == -3) startIntro(), seconds = intro::kEnd;
+    else if (part == -1) go(Screen::Title);
     else if (part == -2) demo = false, game.startOrrery(), apply(), synth::mood(0), go(Screen::Playing), seconds = 24;
     else demo = true, startLevel(part), seconds = play::Bot(game.level).launchTime() + 4.6f;
     for (float t = 0; t < seconds; t += 1 / 60.0f) {
@@ -549,9 +606,11 @@ int main(int argc, char **argv) {
 #ifdef PLATFORM_PS5
   platform::notify(vrOn ? "Perihelion: stick to move, trigger to choose" : "Perihelion needs PS VR2: showing the demo");
 #endif
+  if (!start && !shot && !video && !seen) startIntro();
   if (start) {
     const std::string s = start;
-    if (s == "levels") go(Screen::Levels);
+    if (s == "intro") startIntro();
+    else if (s == "levels") go(Screen::Levels);
     else if (s == "options") go(Screen::Options);
     else if (s == "help") go(Screen::Help);
     else if (s == "credits") go(Screen::Credits);
@@ -618,6 +677,12 @@ int main(int argc, char **argv) {
     const uint32_t held = platform::pad().buttons | sense;
     if (held & ~last & (platform::BTN_R3 | platform::BTN_L3)) vr::recenter(), centred = true;
     last = held;
+    // in the headset the film waits, in the dark, for the view to be centred (vr_ps5.cpp does it after 3 s of tracking)
+    static float held3 = 0;
+    if (screen == Screen::Intro && vrOn && held3 < 3.4f && clockT < 12) {
+      if (frame && f.tracked) held3 += dt;
+      introT = 0;
+    }
     frameLogic(dt, readNav());
     render::Scene s;
     compose(s);

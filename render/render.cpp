@@ -3,6 +3,7 @@
 //   any piece near that plane is dropped (Glow::quad), and big flat things are cut into small tiles.
 // ! additive light writes no depth: draw nothing solid after it.
 // the nebula is painted once per world into a map (bakeSky) and only looked up afterwards: a rich sky at the price of one texture read.
+#include "../game/intro.h"
 #include "render.h"
 
 #include <algorithm>
@@ -133,12 +134,15 @@ void main() {
 const char *kSkyFs = R"(#version 460 core
 in vec3 dir;
 uniform sampler2D map;
+uniform vec4 front;  // direction of the light's source, rad it has reached (99: all)
 out vec4 o;
 void main() {
   vec3 d = normalize(dir);
+  float off = front.w - acos(clamp(dot(d, front.xyz), -1.0, 1.0)), lit = smoothstep(0.0, 0.7, off), edge = front.w < 9.0 ? smoothstep(-0.25, 0.0, off) * (1.0 - smoothstep(0.0, 0.55, off)) : 0.0;
   d /= abs(d.x) + abs(d.y) + abs(d.z);
   vec2 u = d.z <= 0.0 ? d.xy : (1.0 - abs(d.yx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0);
   vec3 c = texture(map, u * 0.4995 + 0.5).rgb;
+  c = c * (lit + 2.2 * edge) + vec3(1.0, 0.62, 0.26) * 0.045 * edge;
   // a grain of noise: the dark steps of 8 bits would show as bands
   float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   o = vec4(c + (g - 0.5) / 255.0, 1.0);
@@ -245,6 +249,7 @@ layout(location = 1) in vec3 col;
 uniform mat4 vp;
 uniform vec3 eye;
 uniform float t;
+uniform vec4 front;
 uniform vec4 lens;  // direction of a black hole and the cosine of its ball's edge: the hole draws the stars there itself
 out vec2 uv;
 out vec3 c;
@@ -254,6 +259,8 @@ void main() {
   vec3 r = normalize(cross(vec3(0.03, 1.0, 0.02), pos)), u = cross(pos, r);
   float size = 0.0017 + 0.0024 * max(col.r, col.b), tw = 0.82 + 0.18 * sin(t * (1.0 + 2.0 * fract(col.g * 37.0)) + pos.x * 90.0);
   c = dot(pos, lens.xyz) > lens.w ? vec3(0.0) : col * tw;
+  float off = front.w - acos(clamp(dot(pos, front.xyz), -1.0, 1.0));
+  c *= smoothstep(0.0, 0.3, off) * (front.w < 9.0 ? 1.0 + 3.0 * (1.0 - smoothstep(0.0, 0.8, off)) : 1.0);
   gl_Position = vp * vec4(eye + (pos + (r * uv.x + u * uv.y) * size) * 90.0, 1.0);
 })";
 const char *kStarFs = R"(#version 460 core
@@ -308,7 +315,8 @@ in vec2 uv;
 in vec3 c;
 uniform sampler2D atlas;
 out vec4 o;
-void main() { o = vec4(c, texture(atlas, uv).r); })";
+void main() { float n = floor(uv.x * 0.5); o = vec4(c, texture(atlas, vec2(uv.x - 2.0 * n, uv.y)).r * n * 0.01); }  // addText hides the opacity in u: 2 for every 1/100
+)";
 
 struct Mesh { unsigned vao = 0; int verts = 0; };
 unsigned holeProg, meshProg, skyProg, bakeProg, starProg, netProg, glowProg, textProg, skyTex, skyFbo, atlas, emptyVao, glowVao, glowVbo;
@@ -763,6 +771,96 @@ void drawHands(Painter &m, Glow &g, const Scene &s) {
 
 int glyph(unsigned char c) { return c >= 32 && c < 127 ? c - 32 : '?' - 32; }
 
+// ---- the opening film (game/intro.h) ----
+// a letter as a constellation: strokes between stars, x and y 0..1 in the letter's box
+struct Stroke { int n; float p[9][2]; };
+const std::vector<Stroke> &letterOf(char c) {
+  static const std::vector<Stroke> P = {{6, {{0, 0}, {0, 1}, {0.65f, 1}, {1, 0.74f}, {0.65f, 0.45f}, {0, 0.45f}}}}, E = {{4, {{1, 1}, {0, 1}, {0, 0}, {1, 0}}}, {2, {{0, 0.52f}, {0.85f, 0.52f}}}},
+                                   R = {{6, {{0, 0}, {0, 1}, {0.62f, 1}, {0.92f, 0.74f}, {0.62f, 0.48f}, {0, 0.48f}}}, {2, {{0.62f, 0.48f}, {1, 0}}}}, I = {{2, {{0.5f, 0}, {0.5f, 1}}}},
+                                   H = {{2, {{0, 0}, {0, 1}}}, {2, {{1, 0}, {1, 1}}}, {2, {{0, 0.52f}, {1, 0.52f}}}}, L = {{3, {{0, 1}, {0, 0}, {1, 0}}}},
+                                   O = {{9, {{0.5f, 0}, {0.13f, 0.17f}, {0, 0.5f}, {0.13f, 0.83f}, {0.5f, 1}, {0.87f, 0.83f}, {1, 0.5f}, {0.87f, 0.17f}, {0.5f, 0}}}}, N = {{4, {{0, 0}, {0, 1}, {1, 0}, {1, 1}}}};
+  return c == 'P' ? P : c == 'E' ? E : c == 'R' ? R : c == 'I' ? I : c == 'H' ? H : c == 'L' ? L : c == 'O' ? O : N;
+}
+void drawIntro(Painter &m, Glow &g, float t, float clock) {
+  using namespace intro;
+  const V3 eye0 = m.eye;
+  const float width = textWidth("PERIHELION", kTitleEm);
+  const V3 at = comet(t, width);
+  const float shine = cometLight(t), reveal = ramp(t, kReveal, kReveal + 1.4f);
+  // the sun: a dim ember that wakes. the title's own sun has the same place, size and spin, and takes over at the reveal
+  const float r = bodyRadius(Body()) * sunSize(t), s = t - kIgnite;
+  if (reveal <= 0) m.mesh(ball, move(kSun) * turn({0.2f, 1, 0.1f}, clock * 0.15f) * scaled(r, r, r), 1, s < 0 ? Rgb{0.5f, 0.16f, 0.06f} : kGold, s < 0 ? 0.25f * ramp(t, 0.3f, 1.8f) * (0.8f + 0.2f * std::sin(t * 2)) : 1.0f + 0.8f * std::exp(-s * 2));
+  if (s < 0) g.spot(kSun, 0.10f, Rgb{0.7f, 0.25f, 0.08f} * (0.35f * ramp(t, 0.3f, 1.8f) * (0.8f + 0.2f * std::sin(t * 2))));
+  else {
+    const float flash = std::exp(-s * 1.6f), on = 1 - reveal;
+    g.spot(kSun, r * 5.5f, kGold * (0.34f * on)), g.spot(kSun, r * 2, kGold * (0.45f * on)), g.rays(kSun, r * 4.2f, kGold * (0.2f * on), 10, clock * 0.05f);
+    g.spot(kSun, 0.6f + 1.8f * ramp(s, 0, 0.5f), Rgb{1.0f, 0.66f, 0.30f} * (0.55f * flash)), g.rays(kSun, 0.5f + 2.6f * ramp(s, 0, 0.6f), kGold * (0.6f * flash), 12, 0.2f + 0.1f * s);
+    // rings of light that race out past the player
+    for (int k = 0; k < 3; k++) {
+      const float q = s - 0.22f * k;
+      if (q > 0 && q < 2.2f) g.circle(kSun, {1, 0, 0}, {0, 1, 0.25f}, 0.2f + q * 3.2f, 0.010f + 0.02f * q, kGold * (0.55f * std::exp(-q * 2.2f)), 96);
+    }
+  }
+  // dust hanging in the dark, seen only in the comet's light: it gives the space its depth
+  if (shine > 0 && t < kWord + 2)
+    for (int k = 0; k < 520; k++) {
+      auto rnd = [&](float q) { const float v = std::sin(k * q) * 43758.5453f; return v - std::floor(v); };
+      const V3 p = {(rnd(12.9898f) - 0.5f) * 4.4f, 0.2f + rnd(78.233f) * 3.0f, 3.5f - rnd(37.719f) * 9.0f};
+      if (len(p - eye0) < 0.7f) continue;  // none in the eye
+      const V3 d = p - at;
+      const float k2 = std::min(1.0f, 0.45f / (0.05f + dot(d, d))) * shine;
+      if (k2 > 0.02f) g.spot(p, 0.007f + 0.007f * rnd(3.3f), mix(kIce, kWhite, 0.4f) * k2);
+    }
+  // the name: ten sleeping constellations that the comet wakes one by one
+  const float asleep = ramp(t, kIgnite + 0.6f, kIgnite + 2.2f), gone = 1 - ramp(t, kWhole + 0.25f, kWhole + 1.5f), flare = t > kWhole ? std::exp(-(t - kWhole) * 2.2f) : 0;
+  float pen = -width / 2;
+  for (int i = 0; i < kLetters && asleep > 0 && gone > 0; i++) {
+    const char ch = "PERIHELION"[i];
+    const float adv = textWidth(std::string(1, ch), kTitleEm), age = t - letterAt(i), x0 = pen + 0.17f * adv, wide = 0.66f * adv, y0 = kTitleY - 0.31f * kTitleEm, tall = 0.64f * kTitleEm;
+    pen += adv;
+    const float wake = std::exp(-std::max(0.0f, age) * 2.5f);
+    for (const Stroke &q : letterOf(ch))
+      for (int j = 0; j < q.n; j++) {
+        const V3 p = {x0 + wide * q.p[j][0], y0 + tall * q.p[j][1], kTitleZ};
+        const float tw = 0.75f + 0.25f * std::sin(clock * 3 + i * 5.1f + j * 2.3f);
+        if (age < 0) g.spot(p, 0.019f, kIce * (0.8f * asleep * tw));
+        else g.spot(p, 0.017f + 0.03f * wake + 0.02f * flare, mix(kGold, kWhite, 0.35f + 0.5f * wake) * (0.95f * gone)), g.spot(p, 0.06f + 0.05f * wake, kGold * ((0.16f + 0.35f * wake + 0.3f * flare) * gone));
+        if (j + 1 < q.n && age > 0) {  // the lines run from star to star
+          const V3 to = {x0 + wide * q.p[j + 1][0], y0 + tall * q.p[j + 1][1], kTitleZ};
+          const float u = std::clamp(age * 9 - j, 0.0f, 1.0f);
+          const V3 e = p + (to - p) * u;
+          const Rgb c = mix(kGold, kWhite, 0.6f * wake + 0.5f * flare) * ((0.75f + 0.6f * flare) * gone);
+          if (u > 0) g.beam(p, e, 0.008f + 0.008f * flare, 0.008f + 0.008f * flare, c, c), g.beam(p, e, 0.034f + 0.05f * flare, 0.034f + 0.05f * flare, c * (0.26f + 0.2f * flare), c * (0.26f + 0.2f * flare));
+        }
+      }
+    if (age > 0 && age < 1.2f) {  // sparks thrown on by the comet
+      const V3 mid = {x0 + wide / 2, kTitleY, kTitleZ};
+      g.circle(mid, {1, 0, 0}, {0, 1, 0}, 0.07f + age * 0.32f, 0.004f, kGold * (0.6f * std::exp(-age * 4)), 36);
+      for (int k = 0; k < 12; k++) {
+        const float a = k * 2.4f + i, v = 0.25f + 0.2f * std::sin(k * 7.0f);
+        g.spot(mid + V3{0.25f + v * std::cos(a), v * std::sin(a) - 0.25f * age, 0.3f * std::sin(k * 3.0f)} * age, 0.008f, kGold * (0.9f * (1 - age / 1.2f)));
+      }
+    }
+  }
+  if (flare > 0.01f) g.circle({0, kTitleY, kTitleZ}, {1, 0, 0}, {0, 0.4f, 0}, 1.0f + (t - kWhole) * 2.2f, 0.012f, kGold * (0.6f * flare), 90);
+  // the comet and its tail
+  if (shine > 0) {
+    const Rgb c = cometColour(0);
+    const int n = 150;
+    V3 from = at;
+    for (int k = 1; k <= n; k++) {
+      const float back = t - k * 0.014f;
+      if (back < kFrom - 0.2f) break;
+      const V3 to = comet(back, width);
+      const float u = 1 - (float)k / n, w = 1 - (float)(k - 1) / n;
+      g.beam(to, from, 0.005f + 0.019f * u, 0.005f + 0.019f * w, c * (shine * u * u), c * (shine * w * w));
+      if (u > 0.6f) g.beam(to, from, 0.006f * u, 0.006f * w, kWhite * (shine * (u - 0.6f) * 2), kWhite * (shine * (w - 0.6f) * 2));
+      from = to;
+    }
+    g.spot(at, 0.055f, mix(c, kWhite, 0.6f) * shine), g.spot(at, 0.21f, c * (0.6f * shine)), g.rays(at, 0.26f, mix(c, kWhite, 0.4f) * (0.5f * shine), 4, 0.6f);
+  }
+}
+
 constexpr float kHoleBall = 5.6f;  // radii of the hole
 // pre: depth func LEQUAL, no depth write, after the sky. returns the lens for the star shader (one hole: the nearest wins nothing, first is enough)
 void drawHoles(const Mat4 &vp, V3 eye, const Scene &s, float lens[4]) {
@@ -794,7 +892,8 @@ void addText(std::vector<float> &v, const Text &t) {
     const float x0 = x - kPad * k, x1 = x0 + kCellW * k, y1 = base + kBase * k, y0 = y1 - kCellH * k;
     const float u0 = (float)(g % kCols * kCellW) / kW, u1 = u0 + (float)kCellW / kW, v0 = (float)(g / kCols * kCellH) / kH, v1 = v0 + (float)kCellH / kH;
     const float q[6][4] = {{x0, y0, u0, v1}, {x1, y0, u1, v1}, {x1, y1, u1, v0}, {x0, y0, u0, v1}, {x1, y1, u1, v0}, {x0, y1, u0, v0}};
-    for (const auto &p : q) v.insert(v.end(), {p[0], p[1], t.z, p[2], p[3], t.c[0], t.c[1], t.c[2]});
+    const float solid = 2 * std::round(std::clamp(t.a, 0.0f, 1.0f) * 100);
+    for (const auto &p : q) v.insert(v.end(), {p[0], p[1], t.z, p[2] + solid, p[3], t.c[0], t.c[1], t.c[2]});
     x += kAdvance[g] * k;
   }
 }
@@ -857,10 +956,26 @@ void draw(const Mat4 &vp, const Scene &s) {
   }
   Glow g{far, m.eye, {}}, near{vp, eye, {}};
   m.begin();
-  if (s.play) drawPlay(m, g, s);
+  float light[4] = {0, 0, -1, 99}, day = 1;  // the opening: nothing is seen until the sun wakes
+  if (s.intro >= 0) {
+    const V3 d = unit(intro::kSun - eye);
+    light[0] = d.x, light[1] = d.y, light[2] = d.z, light[3] = intro::front(s.intro);
+    day = intro::ramp(s.intro, intro::kIgnite, intro::kIgnite + 1.2f);
+  }
+  const float reveal = s.intro < 0 ? 1 : intro::ramp(s.intro, intro::kReveal, intro::kReveal + 1.4f);
+  if (s.play && reveal > 0) drawPlay(m, g, s);
+  if (reveal < 1) for (size_t i = 0; i + 7 < g.v.size(); i += 8) g.v[i + 5] *= reveal, g.v[i + 6] *= reveal, g.v[i + 7] *= reveal;
   Painter own{vp, eye, m.lamp + s.offset, m.lampColor, s.clock};
+  if (s.intro >= 0) {
+    Painter film{vp, eye, m.lamp + s.offset, m.lampColor, s.clock};
+    film.begin(), drawIntro(film, near, s.intro, s.clock);
+    if (day < 1) {  // by the comet's light alone, then by the sun's
+      const float width = textWidth("PERIHELION", intro::kTitleEm);
+      own.lamp = intro::comet(s.intro, width) * (1 - day) + own.lamp * day, own.lampColor = mix(cometColour(0) * (0.9f * intro::cometLight(s.intro)), own.lampColor, day);
+    }
+  }
   own.begin();
-  own.mesh(deck, translation(0, 0, 0), 4, {0.55f, 0.50f, 0.52f});
+  own.mesh(deck, translation(0, 0, 0), 4, Rgb{0.55f, 0.50f, 0.52f} * (0.45f + 0.55f * day));
   own.mesh(ring, translation(0, 0, 0) * turn({1, 0, 0}, 1.5707963f) * scaled(0.56f, 0.56f, 0.30f), 0, {0.9f, 0.62f, 0.30f});
   drawHands(own, near, s);
 
@@ -869,6 +984,7 @@ void draw(const Mat4 &vp, const Scene &s) {
   glDepthMask(GL_FALSE);
   glUseProgram(skyProg);
   glUniformMatrix4fv(loc(skyProg, "vp"), 1, GL_FALSE, vp.m);
+  glUniform4fv(loc(skyProg, "front"), 1, light);
   glBindTextureUnit(0, skyTex);
   glBindVertexArray(emptyVao);
   glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -879,7 +995,7 @@ void draw(const Mat4 &vp, const Scene &s) {
   glowState(true);
   glUseProgram(starProg);
   glUniformMatrix4fv(loc(starProg, "vp"), 1, GL_FALSE, vp.m);
-  glUniform3f(loc(starProg, "eye"), eye.x, eye.y, eye.z), glUniform1f(loc(starProg, "t"), s.clock), glUniform4fv(loc(starProg, "lens"), 1, lens);
+  glUniform3f(loc(starProg, "eye"), eye.x, eye.y, eye.z), glUniform1f(loc(starProg, "t"), s.clock), glUniform4fv(loc(starProg, "lens"), 1, lens), glUniform4fv(loc(starProg, "front"), 1, light);
   glBindVertexArray(stars.vao);
   glDrawArrays(GL_TRIANGLES, 0, stars.verts);
   if (s.play && s.sheet > 0) {

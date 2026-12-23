@@ -27,7 +27,7 @@ done
 
 cp "$root"/platform/{platform_ps5.cpp,vr_ps5.cpp,vr_eyes.cpp,*.h} "$stage/src/"
 # the sources say "../dir/file.h": flat copies in src/ need the bare names
-cp "$root"/game/{main.cpp,play.cpp,play.h,synth.cpp,synth.h} "$root"/core/{orbit.cpp,orbit.h,levels.inc} "$root"/render/{render.cpp,render.h,post.cpp,gfx.h,fontatlas.h} "$stage/src/"
+cp "$root"/game/{main.cpp,intro.h,play.cpp,play.h,synth.cpp,synth.h} "$root"/core/{orbit.cpp,orbit.h,levels.inc} "$root"/render/{render.cpp,render.h,post.cpp,gfx.h,fontatlas.h} "$stage/src/"
 sed -i -E 's#"\.\./(platform|render|core|game)/#"#' "$stage"/src/*.{cpp,h}
 cp "$here/param.json" "$stage/sce_sys/param.json"
 # Where the title sends its live log (tools/logsrv.py listens on UDP 9023): this PC unless PULSE_LOGHOST says otherwise.

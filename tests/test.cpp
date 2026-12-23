@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <random>
 
+#include "../game/intro.h"
 #include "../game/play.h"
 using namespace orbit;
 
@@ -147,6 +148,21 @@ int main() {
     CHECK((int)p.bodies.size() == play::kMaxSuns, "%zu suns", p.bodies.size());
     for (int i = 0; i < 8; i++) { h[0].pos = p.bodies.back().pos; h[0].grip = true; run(0.05f); h[0].pos.y = 0.3f; run(0.05f); h[0].grip = false; run(0.05f); }
     CHECK(p.bodies.size() == 1, "%zu suns left, must keep one", p.bodies.size());
+  }
+  // 7. the opening: the comet's way has no jumps, never comes into the face, is at each letter on its note, and the film is under 30 s
+  {
+    const float width = 2.2f;
+    float near = 9, fastest = 0;
+    for (float t = 0; t < intro::kEnd; t += 0.005f) {
+      const V3 p = intro::comet(t, width), q = intro::comet(t + 0.005f, width);
+      near = std::min(near, len(p - V3{0, 1.6f, 0})), fastest = std::max(fastest, len(q - p) / 0.005f);
+      if (t > intro::kIgnite - 1.5f && t < intro::kIgnite + 1.5f) CHECK(len(p - intro::kSun) > 0.3f, "through the sun at %.2f", t);
+    }
+    CHECK(near > 0.35f && near < 0.7f, "passes the head at %.2f m", near);
+    CHECK(fastest < 6, "%.1f m/s: a jump", fastest);
+    for (int i = 0; i < intro::kLetters; i++) CHECK(std::fabs(intro::comet(intro::letterAt(i), width).x - intro::letterX(i, width)) < 0.06f, "letter %d missed", i);
+    CHECK(intro::kEnd < 30, "%.1f s", intro::kEnd);
+    std::printf("the opening: %.1f s, passes %.2f m from the head\n", intro::kEnd, near);
   }
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;

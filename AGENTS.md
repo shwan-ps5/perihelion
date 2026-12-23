@@ -6,7 +6,7 @@ Idea, design, code, art, sound: Claude. Testing: shwan-ps5. C++17, OpenGL 4.6, S
 Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI readers: `!` hazard, `W:` why, `U:` units, `CS:` space, `T:` threads.
 
 ## commands
-- `make play` desktop: mouse = right hand (left button trigger, right button grip), Q/E away/nearer. `./build/perihelion [--start N|title|levels|options|help|credits|pause|orrery]
+- `make play` desktop: mouse = right hand (left button trigger, right button grip), Q/E away/nearer. `./build/perihelion [--start N|intro|title|levels|options|help|credits|pause|orrery]
   [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..53) played by the Bot.
 - `make test`: physics, all 54 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
 - levels: `make forge && ./build/forge SECONDS [seed] [first slot] [end slot] > file`, then put it in core/levels.inc and `make test`. first slot keeps the levels before it (36-47 `25 4 36`; 27-29 `35 9 27 30`; 48-53 `35 5 48 54`). art: `bash tools/art.sh`.
@@ -16,6 +16,7 @@ Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI rea
 ## map
 - core/orbit.{h,cpp}: physics and rules, deterministic, fixed kDt, kick-drift-kick (orbits stay closed). core/levels.inc GENERATED.
 - tools/forge.cpp: invents levels: random sky -> random throw -> stars hung on its path -> kept only if near misses work often enough and the world's idea is needed.
+- game/intro.h: the opening film's timetable and the comet's way.
 - game/play.{h,cpp}: hands -> comets, suns, events (class Play); class Bot = scripted hands that solve any level (tests, WATCH, pictures).
 - game/synth.{h,cpp}: all sound, no samples: bells, plucks, pad, reverb. lock-free ring from the main thread.
 - game/main.cpp: screens, input, options, save.txt, event -> sound/haptics, headset and flat loops, --shot/--video.
@@ -38,6 +39,11 @@ Pair (slots 27-29): two bodies with the same pos and orbitW, circles from pairUp
 Giant (world 9): soft gravity, gas that slows (drag), burns only in its heart; at `fuse` s of FLIGHT time it blows: a shell (kShell*) shoves the comet, a neutron star with
 kRemnant of the mass stays; whole again for the next comet (Play::quietAt eases it back). Event::Nova. drawGas = additive hull, front faces only.
 The forge rejects a pair level that works with the suns still, and a giant level that works without the blast. use massAt/burnRadius(b, t), not mass/bodyRadius, for physics.
+
+## the opening (game/intro.h)
+18 s, a pure function of t: main.cpp introSound (sound, haptics), render.cpp drawIntro (picture) and test 7 read the same times. Plays at the first start only ("i 1" in save.txt),
+any button ends it, Options > SEE THE OPENING AGAIN. In VR it waits up to 12 s for 3.4 s of tracking, because vr_ps5.cpp centres the view at 3 s.
+! kSun, kTitle* must stay equal to the title screen's layout (compose): the film dissolves into it. Light wave = uniform `front` in the sky and star shaders (99 = all lit).
 
 ## rendering rules
 order: solid -> baked sky at the far plane -> stars -> net -> one additive batch -> text. GL on the console does not clip at the eye plane: short pieces, drop near ones.
