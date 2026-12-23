@@ -32,9 +32,13 @@ struct Body {
   bool movable = false;
   V3 sol;            // where the known solution has it (= pos unless movable)
   float orbitR = 0, orbitW = 0, phase = 0;  // circles in the xy plane once a comet flies; still until then
-  enum Kind { Plain, Pulsar, Hole } kind = Plain;
+  enum Kind { Plain, Pulsar, Hole, Giant } kind = Plain;
   // Pulsar: a marble with a sun's pull. two opposite beams turn in the xy plane at orbitW rad/s (orbitR 0) from `phase`, by the sky's own time:
   // they never wait, so WHEN a comet is let go matters. a beam pushes what it touches outward. Hole: swallows; its pull is the strongest.
+  // Giant: a red supergiant, all soft: a comet flies through its gas (slowed) and burns only in its heart. `fuse` s after the launch it blows up:
+  // a shell of gas races outward and shoves the comet, and a neutron star with kRemnant of the mass is left. each new comet finds it whole again.
+  // A binary: two bodies with the same pos and orbitW, half a turn apart, orbitR from their masses (pairUp): a true Kepler pair.
+  float fuse = 0;
 };
 struct Gate {
   V3 a, b;  // fly into one, leave the other with the same velocity
@@ -48,13 +52,24 @@ struct Level {
   std::vector<V3> stars;   // in the order the known solution wakes them (= melody order)
   std::vector<Gate> gates;
 };
-constexpr int kWorlds = 8, kPerWorld = 6;
+constexpr int kWorlds = 9, kPerWorld = 6;
 const std::vector<Level> &levels();  // kWorlds * kPerWorld, from levels.inc (tools/forge.cpp)
 extern const char *const kWorldNames[kWorlds];
 
-inline float bodyRadius(const Body &b) { return b.kind == Body::Pulsar ? 0.020f : b.kind == Body::Hole ? 0.048f : 0.052f * std::cbrt(std::fabs(b.mass)); }
+inline float bodyRadius(const Body &b) { return b.kind == Body::Pulsar ? 0.020f : b.kind == Body::Hole ? 0.048f : b.kind == Body::Giant ? 0.15f : 0.052f * std::cbrt(std::fabs(b.mass)); }
 constexpr float kBeamLength = 0.75f, kBeamWidth = 0.085f, kBeamPush = 7.0f;  // m, m, m/s^2
 inline V3 beamDir(const Body &b, float sky) { return {std::cos(b.phase + b.orbitW * sky), std::sin(b.phase + b.orbitW * sky), 0}; }
+constexpr float kRemnant = 0.55f, kGiantHeart = 0.05f, kGiantSoft = 0.10f, kGas = 0.9f;  // share of the mass, m, m, 1/s of drag
+constexpr float kShellSpeed = 1.3f, kShellWidth = 0.07f, kShellPush = 9.0f, kShellReach = 1.1f;  // m/s, m, m/s^2, m
+inline bool blown(const Body &b, float t) { return b.kind == Body::Giant && t >= b.fuse; }
+inline float massAt(const Body &b, float t) { return blown(b, t) ? b.mass * kRemnant : b.mass; }
+inline float burnRadius(const Body &b, float t) { return b.kind != Body::Giant ? bodyRadius(b) : blown(b, t) ? 0.020f : kGiantHeart; }
+// pre: a, b at rest at the same pos. sets the circles of a real pair `apart` metres from each other. way: +1 or -1
+inline void pairUp(Body &a, Body &b, float apart, float phase, int way) {
+  const float m = a.mass + b.mass;
+  a.orbitR = apart * b.mass / m, b.orbitR = apart * a.mass / m, a.phase = phase, b.phase = phase + 3.14159265f;
+  a.orbitW = b.orbitW = way * std::sqrt(kGravity * m / (apart * apart * apart));
+}
 V3 bodyAt(const Body &b, float t);  // t = s since launch
 
 struct Flight {

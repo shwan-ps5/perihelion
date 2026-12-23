@@ -1,5 +1,5 @@
 // Invents the puzzles: random skies, one random throw through each, stars hung along its path. Keeps, per slot, the candidate that best fits
-// the difficulty wanted. Prints core/levels.inc. usage: forge [seconds per slot] [seed] [first slot]
+// the difficulty wanted. Prints core/levels.inc. usage: forge [seconds per slot] [seed] [first slot] [end slot]
 // A slot's level must: be solved by the known throw; still be solved by `forgive` of slightly wrong throws (a hand's error: 2.3 deg, 4 %);
 // not be solved by a straight line, nor without the thing its world is about, nor (movable suns) with the suns left where they start.
 #include <atomic>
@@ -29,7 +29,7 @@ static V3 shaky(Rng &r, V3 v) {
   return (unit(v) + V3{gauss(r, 0.028f), gauss(r, 0.028f), gauss(r, 0.028f)}) * (s * (1 + gauss(r, 0.04f)));
 }
 
-struct Want { int stars; float forgive, turn; };
+struct Want { int stars; float forgive, turn; bool pair = false, gas = false; };
 
 static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) {
   l = Level();
@@ -50,7 +50,11 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     }
   }
   if (world == 3) add(uni(r, 0.7f, 1.2f)), add(-uni(r, 0.5f, 1.0f));
-  if (world == 4) {
+  if (world == 4 && w.pair) {
+    const int a = add(uni(r, 0.6f, 1.2f)), b = add(uni(r, 0.4f, 1.0f));
+    l.bodies[b].pos = l.bodies[b].sol = l.bodies[a].pos;
+    pairUp(l.bodies[a], l.bodies[b], uni(r, 0.32f, 0.50f), uni(r, 0, 6.28f), r() & 1 ? 1 : -1);
+  } else if (world == 4) {
     add(uni(r, 0.7f, 1.2f));
     Body &b = l.bodies[add(uni(r, 0.4f, 0.9f))];
     b.orbitR = uni(r, 0.12f, 0.3f), b.orbitW = uni(r, 1.0f, 2.4f) * (r() & 1 ? 1 : -1), b.phase = uni(r, 0, 6.28f);
@@ -71,11 +75,17 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     l.bodies[add(uni(r, 1.7f, 2.4f))].kind = Body::Hole;
     if (w.stars > 3) add(uni(r, 0.5f, 1.1f));
   }
+  if (world == 8) {
+    Body &g = l.bodies[add(uni(r, 1.3f, 2.2f))];
+    g.kind = Body::Giant, g.fuse = uni(r, 0.4f, 1.2f);
+    if (w.stars > 3) add(uni(r, 0.4f, 0.9f));
+  }
   std::vector<Body> bodies = solvedBodies(l);
   // nothing in anything else's way, whichever place a sun is in
   std::vector<std::pair<V3, float>> things = {{l.cradle, 0.1f}};
   for (const Gate &g : l.gates) things.push_back({g.a, 0.12f}), things.push_back({g.b, 0.12f});
-  for (const Body &b : l.bodies) things.push_back({b.pos, 0.1f + b.orbitR});
+  for (const Body &b : l.bodies)
+    if (!(w.pair && &b == &l.bodies[1])) things.push_back({b.pos, 0.1f + (w.pair ? std::max(b.orbitR, l.bodies[1].orbitR) : b.kind == Body::Giant ? 0.09f : b.orbitR)});
   for (size_t i = 0; i < things.size(); i++)
     for (size_t j = 0; j < i; j++)
       if (len(things[i].first - things[j].first) < things[i].second + things[j].second) return false;
@@ -110,10 +120,16 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     for (size_t i = 0; i < n; i++) close = std::min(close, len(path[i] - bodies[0].pos));
     if (close > 0.20f) return false;
   }
+  if (world == 8) {  // through the gas in some, and in all of them the blast must catch the comet in flight
+    if (n < bodies[0].fuse * 60 + 30) return false;
+    float close = 9;
+    for (size_t i = 0; i < n && i < bodies[0].fuse * 60; i++) close = std::min(close, len(path[i] - bodies[0].pos));
+    if (w.gas && close > 0.14f) return false;
+  }
   if (turn < w.turn) return false;
   // use just as much of the path as gives the bend wanted, so the early levels stay short
   size_t end = 0;
-  while (end + 1 < n && (bent[end] < w.turn * 1.35f || at[end] < 0.3f + 0.24f * w.stars)) end++;
+  while (end + 1 < n && (bent[end] < w.turn * 1.35f || at[end] < 0.3f + 0.24f * w.stars || (world == 8 && end < bodies[0].fuse * 60 + 24))) end++;
   const float total = at[end], first = 0.28f;
   if (total < first + 0.2f * (w.stars - 1)) return false;
   for (int s = 0; s < w.stars; s++) {
@@ -127,7 +143,7 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     for (size_t j = 0; j < i; j++)
       if (len(l.stars[i] - l.stars[j]) < 0.2f) return false;
     for (const Body &b : l.bodies)
-      if (len(l.stars[i] - b.pos) < bodyRadius(b) + b.orbitR + 0.075f || len(l.stars[i] - b.sol) < bodyRadius(b) + b.orbitR + 0.075f) return false;
+      if (b.kind == Body::Giant ? len(l.stars[i] - b.pos) < 0.17f : len(l.stars[i] - b.pos) < bodyRadius(b) + b.orbitR + 0.075f || len(l.stars[i] - b.sol) < bodyRadius(b) + b.orbitR + 0.075f) return false;
     for (const Gate &g : l.gates)
       if (len(l.stars[i] - g.a) < 0.17f || len(l.stars[i] - g.b) < 0.17f) return false;
   }
@@ -168,6 +184,16 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     dull[0].kind = Body::Plain, dull[0].mass = bodies[0].mass;
     if (anyone(dull, l, 500) || solves(l, dull, l.throwV)) return false;
   }
+  if (w.pair) {  // the dance must matter: the same two suns standing still will not do
+    std::vector<Body> still = bodies;
+    for (Body &b : still) b.pos = bodyAt(b, 0), b.orbitR = 0;
+    if (solves(l, still, l.throwV) || anyone(still, l, 200)) return false;
+  }
+  if (world == 8) {  // so must the blast
+    std::vector<Body> calm = bodies;
+    calm[0].fuse = 99;
+    if (solves(l, calm, l.throwV) || anyone(calm, l, 200) > 1) return false;
+  }
   if (world == 5) {
     Level shut = l;
     shut.gates.clear();
@@ -183,25 +209,29 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
 int main(int argc, char **argv) {
   const double seconds = argc > 1 ? std::atof(argv[1]) : 6;
   const unsigned seed = argc > 2 ? std::atoi(argv[2]) : 1;
-  static const char *names[48] = {"The Lamp", "The Ladle", "The Heron", "The Kite", "The Sickle", "The Open Door",
+  static const char *names[54] = {"The Lamp", "The Ladle", "The Heron", "The Kite", "The Sickle", "The Open Door",
                                   "The Twins", "The Scales", "The Bridge", "The Knot", "The Moth", "The Two Sisters",
                                   "The Crook", "The Lost Lamb", "The Fold", "The Well", "The Drover", "The Long Way Home",
                                   "The Hare", "The Shut Eye", "The Thorn", "The Fern", "The Ghost Ship", "The Quiet One",
                                   "The Pendulum", "The Mill", "The Cuckoo", "The Waltz", "The Escapement", "The Last Tram",
                                   "The Keyhole", "The Rabbit", "The Mirror", "The Needle", "The Ferryman", "The Far Door",
                                   "The Wick", "The Keeper", "The Foghorn", "The Metronome", "The Long Sweep", "The Storm Glass",
-                                  "The Whirlpool", "The Skater", "The Drain", "The Eye", "The Long Fall", "Perihelion"};
-  std::vector<Level> best(48);
-  std::vector<float> score(48, -1e9f);
-  const int from = argc > 3 ? std::atoi(argv[3]) : 0;  // first slot: to add worlds and keep the ones there are
+                                  "The Whirlpool", "The Skater", "The Drain", "The Eye", "The Long Fall", "The Last Step",
+                                  "The Ember", "The Bellows", "The Old King", "The Chrysalis", "The Long Goodbye", "Perihelion"};
+  std::vector<Level> best(54);
+  std::vector<float> score(54, -1e9f);
+  const int from = argc > 3 ? std::atoi(argv[3]) : 0, to = argc > 4 ? std::atoi(argv[4]) : 54;  // only these slots: keep the others
   std::atomic<int> next{from};
   auto work = [&] {
-    for (int k; (k = next++) < 48;) {
+    for (int k; (k = next++) < to;) {
       const int world = k / 6, i = k % 6;
       Want w;
       w.stars = world == 0 ? (i < 2 ? 2 : i < 5 ? 3 : 4) : 3 + (i > 1) + (i > 4);
       w.forgive = (world == 0 ? 0.92f : 0.80f) - 0.075f * i - (world > 2 ? 0.05f : 0);
       w.turn = 0.7f + 0.38f * i + 0.18f * world;
+      w.pair = world == 4 && i >= 3, w.gas = world == 8 && i % 2 == 1;
+      if (w.pair) w.forgive += 0.12f;
+      if (world == 8) w.turn = 0.5f + 0.2f * i, w.forgive -= 0.08f;
       Rng r(seed * 1000 + k);
       long tried = 0;
       const auto t0 = std::chrono::steady_clock::now();
@@ -220,11 +250,11 @@ int main(int argc, char **argv) {
   std::printf("// Generated by tools/forge.cpp. Do not edit: stars lie on the path of the known throw.\n");
   auto v = [](V3 p) { char b[96]; std::snprintf(b, sizeof b, "{%.5ff, %.5ff, %.5ff}", p.x, p.y, p.z); return std::string(b); };
   int missing = 0;
-  for (int k = from; k < 48; k++) {
+  for (int k = from; k < to; k++) {
     const Level &l = best[k];
     if (l.stars.empty()) { missing++; std::fprintf(stderr, "NOTHING for %d\n", k); }
     std::printf("{\"%s\", %s, %s,\n {", names[k], v(l.cradle).c_str(), v(l.throwV).c_str());
-    for (const Body &b : l.bodies) std::printf("{%s, %.4ff, %s, %s, %.4ff, %.4ff, %.4ff, Body::Kind(%d)}, ", v(b.pos).c_str(), b.mass, b.movable ? "true" : "false", v(b.sol).c_str(), b.orbitR, b.orbitW, b.phase, (int)b.kind);
+    for (const Body &b : l.bodies) std::printf("{%s, %.4ff, %s, %s, %.4ff, %.4ff, %.4ff, Body::Kind(%d), %.4ff}, ", v(b.pos).c_str(), b.mass, b.movable ? "true" : "false", v(b.sol).c_str(), b.orbitR, b.orbitW, b.phase, (int)b.kind, b.fuse);
     std::printf("},\n {");
     for (V3 s : l.stars) std::printf("%s, ", v(s).c_str());
     std::printf("},\n {");

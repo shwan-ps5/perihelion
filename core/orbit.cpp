@@ -12,8 +12,13 @@ static V3 pull(const std::vector<Body> &bodies, V3 p, float t, float sky) {
   V3 a;
   for (const Body &b : bodies) {
     const V3 d = bodyAt(b, t) - p;
-    const float r2 = dot(d, d) + 0.0009f;  // softened: no infinite kick
-    a = a + d * (kGravity * b.mass / (r2 * std::sqrt(r2)));
+    const bool giant = b.kind == Body::Giant && !blown(b, t);
+    const float r2 = dot(d, d) + (giant ? kGiantSoft * kGiantSoft : 0.0009f);  // softened: no infinite kick
+    a = a + d * (kGravity * massAt(b, t) / (r2 * std::sqrt(r2)));
+    if (blown(b, t)) {
+      const float shell = (t - b.fuse) * kShellSpeed, r = len(d), off = std::fabs(r - shell) / kShellWidth;
+      if (off < 1 && shell < kShellReach) a = a + unit(d) * (-kShellPush * (1 - off) * (1 - shell / kShellReach));
+    }
     if (b.kind == Body::Pulsar) {
       const V3 beam = beamDir(b, sky + t), out = d * -1;
       const float along = dot(out, beam), side = len(out - beam * along), far = std::fabs(along);
@@ -33,6 +38,8 @@ void step(const Level &l, const std::vector<Body> &bodies, Flight &f, float life
   f.p = f.p + f.v * kDt;
   f.t += kDt;
   f.v = f.v + pull(bodies, f.p, f.t, f.sky) * (kDt / 2);
+  for (const Body &b : bodies)
+    if (b.kind == Body::Giant && !blown(b, f.t) && len(f.p - b.pos) < bodyRadius(b)) f.v = f.v * (1 - kGas * kDt);
   if (f.gateRest > 0) f.gateRest -= kDt;
   else
     for (const Gate &g : l.gates) {
@@ -45,7 +52,7 @@ void step(const Level &l, const std::vector<Body> &bodies, Flight &f, float life
   for (size_t i = 0; i < l.stars.size(); i++)
     if (!(f.lit >> i & 1) && len(f.p - l.stars[i]) < kStarReach) f.lit |= 1u << i, f.lastStar = (int)i;
   for (const Body &b : bodies)
-    if (len(f.p - bodyAt(b, f.t)) < bodyRadius(b)) f.state = Flight::Burnt;
+    if (len(f.p - bodyAt(b, f.t)) < burnRadius(b, f.t)) f.state = Flight::Burnt;
   if (len(f.p - kCentre) > kLost) f.state = Flight::Lost;
   else if (f.t > life) f.state = Flight::Spent;
 }
@@ -67,7 +74,7 @@ std::vector<Body> solvedBodies(const Level &l) {
   return b;
 }
 
-const char *const kWorldNames[kWorlds] = {"FIRST LIGHT", "BINARY", "THE SHEPHERD", "THE SHY STAR", "CLOCKWORK", "THE WAY THROUGH", "THE LIGHTHOUSE", "THE HORIZON"};
+const char *const kWorldNames[kWorlds] = {"FIRST LIGHT", "TWO LANTERNS", "THE SHEPHERD", "THE SHY STAR", "CLOCKWORK", "THE WAY THROUGH", "THE LIGHTHOUSE", "THE HORIZON", "THE LAST LIGHT"};
 
 // the forge hangs its skies anywhere in the volume. moving a whole sky changes no flight in it, so each is moved to the middle of the view
 // (x and y; the depth is about reach, and stays).

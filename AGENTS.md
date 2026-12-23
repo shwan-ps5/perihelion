@@ -7,9 +7,9 @@ Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI rea
 
 ## commands
 - `make play` desktop: mouse = right hand (left button trigger, right button grip), Q/E away/nearer. `./build/perihelion [--start N|title|levels|options|help|credits|pause|orrery]
-  [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..47) played by the Bot.
-- `make test`: physics, all 48 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
-- levels: `make forge && ./build/forge SECONDS [seed] [first slot] > file`, then put it in core/levels.inc and `make test`. first slot keeps the levels before it (36-47 came from `25 4 36`). art: `bash tools/art.sh`.
+  [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..53) played by the Bot.
+- `make test`: physics, all 54 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
+- levels: `make forge && ./build/forge SECONDS [seed] [first slot] [end slot] > file`, then put it in core/levels.inc and `make test`. first slot keeps the levels before it (36-47 `25 4 36`; 27-29 `35 9 27 30`; 48-53 `35 5 48 54`). art: `bash tools/art.sh`.
 - console: `bash ps5/build.sh` (dev, logs to this PC over UDP 9023: not for sharing), `bash ps5/release.sh` (shareable zip, no network code).
 - ! never copy to a console, push or publish without the user's explicit go, each time. FTP target when told: `/mnt/usb0/PPSA99985/`, game closed.
 
@@ -32,6 +32,12 @@ solution leaves at a whole number of beats (half turns); the forge rejects level
 Hole: swallows (Event::Swallowed); levels need a pass within 0.20 m. drawHoles traces light in 64 steps on a ball of 5.6 radii at the far plane: covers sky only.
 ! the ray march is the dearest shader in the game when a face is close to a hole: watch the frame rate in world 8 on the console first.
 Orrery grip makes: small sun, pulsar, hole (whichever is missing), then small suns.
+
+## pairs and supergiants
+Pair (slots 27-29): two bodies with the same pos and orbitW, circles from pairUp(): the real Kepler speed for their masses. They start when the comet flies, like all moving suns.
+Giant (world 9): soft gravity, gas that slows (drag), burns only in its heart; at `fuse` s of FLIGHT time it blows: a shell (kShell*) shoves the comet, a neutron star with
+kRemnant of the mass stays; whole again for the next comet (Play::quietAt eases it back). Event::Nova. drawGas = additive hull, front faces only.
+The forge rejects a pair level that works with the suns still, and a giant level that works without the blast. use massAt/burnRadius(b, t), not mass/bodyRadius, for physics.
 
 ## rendering rules
 order: solid -> baked sky at the far plane -> stars -> net -> one additive batch -> text. GL on the console does not clip at the eye plane: short pieces, drop near ones.

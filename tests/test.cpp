@@ -73,6 +73,7 @@ int main() {
         p.update(dt, h, e);
       }
       CHECK(p.solved() && p.throws == 1, "%zu %s: bot at %.0f Hz: solved %d, %d throws", i, l.name, 1 / dt, p.solved(), p.throws);
+      CHECK(count(e, play::Event::Nova) == (l.bodies[0].kind == Body::Giant), "%zu novas", i);
       CHECK(count(e, play::Event::Star) == (int)l.stars.size() && count(e, play::Event::Solved) == 1, "%zu events", i);
     }
   }
@@ -84,6 +85,24 @@ int main() {
     CHECK(fly(l, l.bodies, a), "%zu %s: fails five beats later", i, l.name);
     Flight b; b.p = l.cradle, b.v = l.throwV, b.sky = beat / 2;
     CHECK(!fly(l, l.bodies, b), "%zu %s: timing does not matter", i, l.name);
+  }
+  // true pairs: their middle stands still, they keep their distance, and gravity alone would hold them on the same circles
+  for (size_t i = 27; i < 30; i++) {
+    const Body &a = levels()[i].bodies[0], &b = levels()[i].bodies[1];
+    const float d = a.orbitR + b.orbitR;
+    CHECK(b.orbitR > 0 && std::fabs(a.mass * a.orbitR - b.mass * b.orbitR) < 1e-3f, "%zu not balanced", i);
+    for (float t : {0.0f, 0.7f, 3.1f}) CHECK(std::fabs(len(bodyAt(a, t) - bodyAt(b, t)) - d) < 1e-3f, "%zu apart", i);
+    CHECK(std::fabs(a.orbitW * a.orbitW * a.orbitR - kGravity * b.mass / (d * d)) < 0.02f * kGravity * b.mass / (d * d), "%zu not Kepler", i);
+  }
+  // supergiants: the blast comes while the comet flies, and without it the throw fails
+  for (size_t i = 48; i < 54; i++) {
+    const Level &l = levels()[i];
+    Flight f; f.p = l.cradle, f.v = l.throwV;
+    CHECK(fly(l, l.bodies, f) && f.t > l.bodies[0].fuse, "%zu %s: over before the blast", i, l.name);
+    std::vector<Body> calm = l.bodies;
+    calm[0].fuse = 99;
+    Flight g; g.p = l.cradle, g.v = l.throwV;
+    CHECK(!fly(l, calm, g), "%zu %s: the blast does not matter", i, l.name);
   }
   // 5. hands: nothing far from the cradle, a tiny pull cancels, a miss puts the stars back to sleep, suns lock
   {

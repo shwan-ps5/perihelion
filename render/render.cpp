@@ -47,7 +47,8 @@ const SkyTint kSky[kWorlds] = {
     {{0.004f, 0.008f, 0.022f}, {0.030f, 0.085f, 0.200f}, {0.32f, 0.20f, 0.10f}},  {{0.008f, 0.005f, 0.020f}, {0.150f, 0.035f, 0.120f}, {0.10f, 0.22f, 0.40f}},
     {{0.003f, 0.010f, 0.014f}, {0.015f, 0.120f, 0.110f}, {0.34f, 0.28f, 0.08f}},  {{0.007f, 0.003f, 0.018f}, {0.085f, 0.030f, 0.200f}, {0.36f, 0.08f, 0.20f}},
     {{0.010f, 0.006f, 0.004f}, {0.170f, 0.070f, 0.025f}, {0.08f, 0.22f, 0.30f}},  {{0.002f, 0.006f, 0.016f}, {0.020f, 0.060f, 0.190f}, {0.16f, 0.36f, 0.32f}},
-    {{0.003f, 0.009f, 0.020f}, {0.020f, 0.110f, 0.160f}, {0.30f, 0.34f, 0.40f}},  {{0.012f, 0.004f, 0.006f}, {0.190f, 0.045f, 0.030f}, {0.42f, 0.26f, 0.10f}}};
+    {{0.003f, 0.009f, 0.020f}, {0.020f, 0.110f, 0.160f}, {0.30f, 0.34f, 0.40f}},  {{0.012f, 0.004f, 0.006f}, {0.190f, 0.045f, 0.030f}, {0.42f, 0.26f, 0.10f}},
+    {{0.010f, 0.004f, 0.016f}, {0.130f, 0.035f, 0.090f}, {0.12f, 0.30f, 0.40f}}};
 
 const char *kMeshVs = R"(#version 460 core
 layout(location = 0) in vec3 pos;
@@ -59,7 +60,7 @@ const char *kMeshFs = R"(#version 460 core
 in vec3 n, q, w;
 uniform vec3 color, eye, lamp, lampColor;
 uniform float t, glow;
-uniform int mode;  // 0 brass and stone, 1 sun, 2 dark star, 3 crystal, 4 the deck, 5 plain light
+uniform int mode;  // 0 brass and stone, 1 sun, 2 dark star, 3 crystal, 4 the deck, 5 plain light, 6 gas
 out vec4 o;
 float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 p) {
@@ -86,6 +87,9 @@ void main() {
     vec3 L = normalize(lamp - w);
     float spark = pow(max(dot(reflect(-L, N), V), 0.0), 24.0);
     c = color * (0.16 + 0.35 * max(dot(N, L), 0.0) + 0.5 * rim + glow) + lampColor * spark * 0.8 + vec3(1.0, 0.95, 0.85) * glow * 0.35 * face;
+  } else if (mode == 6) {  // a giant's gas, added on: thick in the middle, slow great cells, a thin bright limb
+    float a = noise(q * 2.2 + vec3(0.0, t * 0.10, t * 0.06)), b = noise(q * 5.0 + vec3(a * 3.0, -t * 0.13, 0.0));
+    c = color * (0.75 * face * (0.25 + 1.1 * a * a + 0.5 * b * a) + 0.22 * pow(1.0 - face, 2.0) * smoothstep(0.0, 0.25, face)) * glow;
   } else if (mode == 5) {
     c = color * glow;
   } else {
@@ -554,6 +558,27 @@ void thread(Glow &g, const std::vector<V3> &p, float width, Rgb c, float upto = 
     if (len(p[i] - p[i - 2]) < 0.25f && (i / 2) % gap == 0) g.beam(p[i - 2], p[i], width, width, c, c);
 }
 
+// a giant's size, 1 = whole: breathing, falling in just before the blast, grown back after a try
+float giantSize(const play::Play &p, const Body &b, float t) {
+  const float when = p.flightTime(), back = std::clamp((p.clock - p.quietAt) / 0.7f, 0.0f, 1.0f);
+  if (blown(b, when)) return 0;
+  const float fall = when > 0 ? std::clamp((b.fuse - when) / 0.18f, 0.35f, 1.0f) : back * back * (3 - 2 * back);
+  return fall * (1 + 0.02f * std::sin(t * 1.3f));
+}
+// pre: additive, no depth write. the front half only, so every pixel is paid once
+void drawGas(Painter &m, const Scene &s) {
+  if (!s.play) return;
+  const float when = s.play->flightTime();
+  glEnable(GL_CULL_FACE), glCullFace(GL_BACK);
+  for (const Body &b : s.play->bodies) {
+    if (b.kind != Body::Giant || blown(b, when)) continue;
+    const float r = bodyRadius(b) * giantSize(*s.play, b, s.clock), fear = when > 0 ? std::exp((when - b.fuse) * 3) : 0;
+    m.begin();
+    m.mesh(ball, move(b.pos) * turn({0.2f, 1, 0.1f}, s.clock * 0.05f) * scaled(r, r, r), 6, mix({1.0f, 0.26f, 0.08f}, {1.0f, 0.7f, 0.45f}, fear), 1.3f + 1.2f * fear);
+  }
+  glDisable(GL_CULL_FACE);
+}
+
 void drawPlay(Painter &m, Glow &g, const Scene &s) {
   const play::Play &p = *s.play;
   const float t = s.clock, bright = s.hdr ? 1.25f : 1.0f;
@@ -562,9 +587,35 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     const Body &b = p.bodies[i];
     const V3 at = bodyAt(b, when);
     const float r = bodyRadius(b);
-    const Rgb c = b.kind == Body::Pulsar ? Rgb{0.55f, 0.85f, 1.0f} : b.kind == Body::Hole ? Rgb{1.0f, 0.5f, 0.2f} : sunColour(b.mass);
+    const Rgb c = b.kind == Body::Giant ? Rgb{1.0f, 0.30f, 0.10f} : b.kind == Body::Pulsar ? Rgb{0.55f, 0.85f, 1.0f} : b.kind == Body::Hole ? Rgb{1.0f, 0.5f, 0.2f} : sunColour(b.mass);
     const Mat4 spin = move(at) * turn({0.2f, 1, 0.1f}, t * 0.15f + i);
-    if (b.kind == Body::Hole) {
+    if (b.kind == Body::Giant) {
+      const float since = when - b.fuse;
+      if (since < 0) {  // its heart; the gas is drawGas. it grows restless as the end comes
+        const float k = giantSize(p, b, t), fear = when > 0 ? std::exp(since * 3) : 0;
+        m.mesh(ball, spin * scaled(kGiantHeart * k, kGiantHeart * k, kGiantHeart * k), 1, mix({1.0f, 0.45f, 0.15f}, kWhite, 0.6f * fear), 1 + fear);
+        g.spot(at, r * 2.1f * k, c * (0.20f + 0.35f * fear)), g.spot(at, r * 0.9f, kGold * (0.25f + 0.5f * fear));
+      } else {
+        const Rgb cold = {0.55f, 0.85f, 1.0f};
+        m.mesh(ball, spin * scaled(0.02f, 0.02f, 0.02f), 1, cold, 1.5f);
+        const float flash = std::exp(-since * 5), shell = since * kShellSpeed, left = std::max(0.0f, 1 - shell / kShellReach);
+        g.spot(at, 0.10f + 0.42f * flash, mix(cold, {1.0f, 0.75f, 0.5f}, flash) * (0.45f + 0.30f * flash)), g.spot(at, 0.04f, kWhite * 0.6f), g.rays(at, 0.13f + 0.5f * flash, cold * (0.5f + 0.5f * flash), 6, t * 0.3f);
+        // the shell: where these are is where the push is
+        for (int k = 0; k < 130 && left > 0; k++) {
+          const float z = 1 - 2 * (k + 0.5f) / 130, a = k * 2.399963f, h = std::sqrt(1 - z * z), rough = 1 + 0.10f * std::sin(k * 7.7f);
+          const V3 d = {h * std::cos(a), z, h * std::sin(a)};
+          const Rgb hot = mix({1.0f, 0.35f, 0.15f}, k % 3 ? kGold : Rgb{0.4f, 0.75f, 1.0f}, 0.6f);
+          g.beam(at + d * (shell * rough * 0.86f), at + d * (shell * rough), 0.002f, 0.007f, hot * 0.0f, hot * (0.9f * left));
+          if (k % 2 == 0) g.spot(at + d * (shell * rough), 0.05f + 0.10f * shell, hot * (0.16f * left));
+        }
+        // and the cloud that stays
+        const float cloud = std::min(1.0f, since * 2) * std::exp(-since * 0.35f);
+        for (int k = 0; k < 14; k++) {
+          const V3 d = unit({std::sin(k * 2.1f), std::cos(k * 3.7f), std::sin(k * 5.3f + 1)});
+          g.spot(at + d * (0.10f + 0.10f * std::sqrt(since)), 0.13f, mix({0.9f, 0.25f, 0.2f}, {0.2f, 0.5f, 0.9f}, (k % 5) / 4.0f) * (0.10f * cloud));
+        }
+      }
+    } else if (b.kind == Body::Hole) {
       m.mesh(ball, spin * scaled(r * 0.98f, r * 0.98f, r * 0.98f), 5, {0, 0, 0});  // the rest is drawHoles
     } else m.mesh(ball, spin * scaled(r, r, r), b.mass > 0 ? 1 : 2, c, b.kind == Body::Pulsar ? 1.5f : 1.0f, 9.0f * i);
     if (b.kind == Body::Pulsar) {
@@ -586,7 +637,7 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
       // it beats: a flash each half turn
       const float beat = 3.14159265f / std::max(0.1f, std::fabs(b.orbitW)), since = std::fmod(p.sky, beat) / play::kSlow, flash = std::exp(-since * 6);
       g.spot(at, r * (5 + 5 * flash), c * (0.6f + 0.5f * flash)), g.spot(at, r * 2, kWhite * 0.6f), g.rays(at, r * (6 + 5 * flash), c * 0.5f, 6, t * 0.3f);
-    } else if (b.kind == Body::Hole) {
+    } else if (b.kind == Body::Hole || b.kind == Body::Giant) {
     } else if (b.mass > 0) {
       g.spot(at, r * 5.5f, c * (s.hdr ? 0.24f : 0.34f)), g.spot(at, r * 2.0f, c * (s.hdr ? 0.22f : 0.45f));
       g.rays(at, r * 4.2f, c * (0.16f + 0.05f * pulse(t, 0.9f)), 10, t * 0.05f + i);
@@ -600,6 +651,8 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
       g.spot(at, r * 3, c * 0.22f);
     }
     if (b.orbitR > 0) g.circle(b.pos, {1, 0, 0}, {0, 1, 0}, b.orbitR, 0.0025f, c * 0.35f, 56);
+    // the empty point a pair turns round
+    if (b.orbitR > 0 && i && len(b.pos - p.bodies[i - 1].pos) < 1e-4f) g.spot(b.pos, 0.012f, kWhite * 0.5f), g.beam(at, bodyAt(p.bodies[i - 1], when), 0.0015f, 0.0015f, c * 0.18f, c * 0.18f);
     if (b.movable) {
       // a brass hoop says: you can hold this. it warms as a hand comes near.
       float near = 0;
@@ -716,14 +769,14 @@ void drawHoles(const Mat4 &vp, V3 eye, const Scene &s, float lens[4]) {
   if (!s.play) return;
   for (const Body &b : s.play->bodies) {
     if (b.kind != Body::Hole) continue;
-    const V3 to = b.pos - eye;
+    const V3 at = bodyAt(b, s.play->flightTime()), to = at - eye;
     const float R = bodyRadius(b) * kHoleBall, d = len(to);
     if (d < R * 1.05f) continue;  // the eye inside the ball: only the black disc is left
     const V3 n = unit(to);
     lens[0] = n.x, lens[1] = n.y, lens[2] = n.z, lens[3] = std::sqrt(1 - R * R / (d * d));
     glUseProgram(holeProg);
     glUniformMatrix4fv(loc(holeProg, "vp"), 1, GL_FALSE, vp.m);
-    glUniform4f(loc(holeProg, "hole"), b.pos.x, b.pos.y, b.pos.z, R), glUniform3f(loc(holeProg, "eye"), eye.x, eye.y, eye.z);
+    glUniform4f(loc(holeProg, "hole"), at.x, at.y, at.z, R), glUniform3f(loc(holeProg, "eye"), eye.x, eye.y, eye.z);
     glUniform1f(loc(holeProg, "t"), s.clock), glUniform1f(loc(holeProg, "rs"), bodyRadius(b));
     glEnable(GL_CULL_FACE), glCullFace(GL_FRONT);  // each pixel once: the far half of the ball, which stays before the eye the longest
     glBindVertexArray(ball.vao);
@@ -836,7 +889,7 @@ void draw(const Mat4 &vp, const Scene &s) {
     const int n = std::min<int>(4, s.play->bodies.size());
     for (int i = 0; i < n; i++) {
       const V3 p = bodyAt(s.play->bodies[i], s.play->flightTime());
-      b[i * 4] = p.x, b[i * 4 + 1] = p.y, b[i * 4 + 2] = p.z, b[i * 4 + 3] = s.play->bodies[i].mass;
+      b[i * 4] = p.x, b[i * 4 + 1] = p.y, b[i * 4 + 2] = p.z, b[i * 4 + 3] = massAt(s.play->bodies[i], s.play->flightTime());
     }
     glUniform4fv(loc(netProg, "body"), 4, b), glUniform1i(loc(netProg, "bodies"), n);
     const Rgb c = mix(kSky[s.world].b * 3.0f, {0.25f, 0.35f, 0.5f}, 0.5f) * s.sheet;
@@ -848,6 +901,7 @@ void draw(const Mat4 &vp, const Scene &s) {
     glBindVertexArray(net.vao);
     glDrawArrays(GL_LINES, 0, net.verts);
   }
+  drawGas(m, s);
   drawBatch(far, glowProg, g.v);
   drawBatch(vp, glowProg, near.v);
   // text over everything but what is in front of it

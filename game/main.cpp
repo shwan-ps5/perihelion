@@ -157,6 +157,10 @@ void react(const std::vector<play::Event> &events) {
     case E::SunDropped: synth::play(synth::Pluck, synth::note(w, 0) / 4, 1, panOf(e.pos)), buzz(e.side, 0.25f); break;
     case E::Beat: synth::play(synth::Beat, 55, 0.55f, panOf(e.pos)); break;
     case E::Swallowed: synth::play(synth::Thud, 34, 1.2f, panOf(e.pos)), synth::play(synth::Thud, 51, 0.7f, panOf(e.pos), 0.12f), synth::play(synth::Whoosh, 120, 0.8f, panOf(e.pos)); break;
+    case E::Nova:  // a breath, a blow that rolls away, and the new star's first ring
+      synth::play(synth::Thud, 40, 1.4f, panOf(e.pos)), synth::play(synth::Thud, 58, 0.8f, panOf(e.pos), 0.10f), synth::play(synth::Whoosh, 160, 1.0f, panOf(e.pos)), synth::play(synth::Whoosh, 900, 0.5f, panOf(e.pos), 0.05f);
+      synth::play(synth::Shimmer, synth::note(w, 7), 0.6f, panOf(e.pos), 0.5f), buzz(0, 0.9f), buzz(1, 0.9f);
+      break;
     case E::SunGone: synth::play(synth::Thud, 48, 1, panOf(e.pos)); break;
     case E::Gate: synth::play(synth::Shimmer, synth::note(w, 9), 0.9f, panOf(e.pos)), synth::play(synth::Whoosh, 1500, 0.4f, panOf(e.pos)); break;
     case E::Note: synth::play(e.pos.y > orbit::kCentre.y ? synth::Bell : synth::Pluck, synth::note(w, e.index), 0.35f + 0.4f * e.power, panOf(e.pos)); break;
@@ -353,7 +357,7 @@ void compose(render::Scene &s) {
     const int w = levelNo / orbit::kPerWorld, i = levelNo % orbit::kPerWorld;
     text("CHOOSE A SKY", 2.42f, 0.17f, kWhite);
     for (int k = 0; k < orbit::kWorlds; k++) {
-      const float y = 2.10f - 0.145f * k;
+      const float y = 2.12f - 0.133f * k;
       const bool here = k == w, can = open(k);
       text(std::string(can ? "" : "- ") + orbit::kWorldNames[k] + (can ? "" : " -"), y, here ? 0.105f : 0.085f, here ? (can ? kGold : kDim) : can ? kSoft : kFaint, -0.62f);
       for (int j = 0; j < orbit::kPerWorld; j++) {
@@ -374,7 +378,7 @@ void compose(render::Scene &s) {
     static const char *title[3] = {"THE COMET", "THE SUNS", "THE ORRERY"};
     static const char *lines[3][6] = {
         {"REACH INTO THE BRASS CRADLE AND HOLD THE TRIGGER", "PULL BACK, LIKE A SLING. FURTHER IS FASTER", "LET GO, AND GRAVITY DOES THE REST", "", "WAKE EVERY STAR WITH A SINGLE COMET", "THERE IS NO CLOCK AND NO LIMIT TO THE TRIES"},
-        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP NEAR IT AND CARRY IT", "", "DARK STARS PUSH. PAIRED HOOPS OF LIGHT ARE DOORS", "A PULSAR'S BEAM PUSHES. A BLACK HOLE LETS NOTHING GO"},
+        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP NEAR IT AND CARRY IT", "DARK STARS PUSH. PAIRED HOOPS OF LIGHT ARE DOORS", "A PULSAR'S BEAM PUSHES. A BLACK HOLE LETS NOTHING GO", "A RED GIANT BLOWS UP, AND THROWS YOUR COMET OUT"},
         {"FREE PLAY, WITH NOTHING TO SOLVE", "TRIGGER ANYWHERE: A NEW COMET", "GRIP ANYWHERE: A SUN, THEN A PULSAR, THEN A BLACK HOLE", "DROP A SUN THROUGH THE NET TO REMOVE IT", "", "COMETS THAT CROSS THE GREEN RING SING"}};
     text(title[pageNo], 2.36f, 0.17f, kWhite);
     for (int i = 0; i < 6; i++) text(lines[pageNo][i], 2.02f - 0.15f * i, 0.082f, i == 4 && pageNo == 0 ? kGold : kSoft);
@@ -414,9 +418,9 @@ void compose(render::Scene &s) {
       else if (levelNo == 1 && game.throws < 3) say = "THE NET SHOWS WHERE SPACE IS BENT";
       else if (i == 0 && game.throws < 3) {
         static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP NEAR THE HOOPED SUN AND CARRY IT", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER",
-                                                           "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE"};
+                                                           "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE", "ITS GAS IS SOFT. SOON AFTER YOU LET GO, IT BLOWS UP"};
         say = intro[w];
-      }
+      } else if (levelNo == 27 && game.throws < 3) say = "TWO SUNS DANCE ROUND ONE EMPTY POINT";
       if (say) text(say, 2.17f, 0.062f, kGold);
       else if (game.throws) text(std::to_string(game.throws) + (game.throws == 1 ? " THROW" : " THROWS"), 2.19f, 0.055f, kDim);
     }
@@ -476,7 +480,7 @@ int film(const char *out) {
   std::vector<unsigned char> px((size_t)w * h * 3);
   std::vector<float> snd(1600);
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  const int show[] = {-1, 4, 16, 23, 28, 35, 37, 41, 43, 47, -2};
+  const int show[] = {-1, 4, 16, 23, 27, 35, 37, 43, 49, 53, -2};
   for (int part : show) {
     float seconds = 4.5f;
     if (part == -1) go(Screen::Title);

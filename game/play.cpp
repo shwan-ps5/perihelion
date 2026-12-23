@@ -144,7 +144,10 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
     for (Comet &k : comets) {
       if (k.f.state != Flight::Flying) continue;
       const V3 before = k.f.p;
+      const float t0 = k.f.t;
       step(level, bodies, k.f, orrery ? 120 : solved() ? 1e9f : kLife);
+      for (const Body &b : bodies)
+        if (!blown(b, t0) && blown(b, k.f.t)) say(Event::Nova, -1, 0, b.pos);
       if (k.f.jumped) k.trail.push_back({0, -99, 0}), say(Event::Gate, -1, 0, k.f.p);
       if (orrery && (before.x < kCentre.x) != (k.f.p.x < kCentre.x)) say(Event::Note, -1, noteAt(k.f.p), k.f.p, std::min(1.0f, len(k.f.v) / 2));
       if (k.f.lastStar >= 0) {
@@ -156,7 +159,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
       }
       if (k.f.state != Flight::Flying) {
         bool hole = false;
-        for (const Body &b : bodies) hole |= b.kind == Body::Hole && len(k.f.p - b.pos) < bodyRadius(b) + 0.03f;
+        for (const Body &b : bodies) hole |= b.kind == Body::Hole && len(k.f.p - bodyAt(b, k.f.t)) < bodyRadius(b) + 0.03f;
         say(k.f.state != Flight::Burnt ? Event::Lost : hole ? Event::Swallowed : Event::Burnt, -1, 0, k.f.p);
         if (!orrery) endTry();
       }
@@ -173,6 +176,8 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
     }
   }
   comets.erase(std::remove_if(comets.begin(), comets.end(), [](const Comet &k) { return k.f.state != Flight::Flying && k.trail.empty(); }), comets.end());
+  if (busy && comets.empty()) quietAt = clock;
+  busy = !comets.empty();
 }
 
 // timetable: each movable sun takes 1.6 s (reach, grip, carry, let go) with the left hand, then the right reaches the cradle, pulls and lets go.

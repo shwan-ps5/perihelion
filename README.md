@@ -4,7 +4,7 @@
 
 A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and Sense controllers. You stand among small burning suns. Reach into the brass cradle, hold the trigger, pull back like a sling and let go: real gravity bends your comet's path. Wake every sleeping star with a single comet, and the sky plays you its tune.
 
-- **48 skies in eight worlds**: one sun, two suns, suns you can pick up and carry, dark stars that push, suns that move, doors in space, pulsars that sweep and keep the beat, and black holes that bend the starlight.
+- **54 skies in nine worlds**: one sun, two suns, suns you can pick up and carry, dark stars that push, suns that move, true binary pairs, doors in space, pulsars that sweep and keep the beat, black holes that bend the starlight, and red giants that blow up while your comet is in flight.
 - **The Orrery**: free play. Make suns, fling comets into orbit, and listen: every comet that crosses the ring sings.
 - No clock, no lives, and the world never moves you.
 
