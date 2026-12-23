@@ -209,7 +209,7 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
 int main(int argc, char **argv) {
   const double seconds = argc > 1 ? std::atof(argv[1]) : 6;
   const unsigned seed = argc > 2 ? std::atoi(argv[2]) : 1;
-  static const char *names[54] = {"The Lamp", "The Ladle", "The Heron", "The Kite", "The Sickle", "The Open Door",
+  static const char *names[54] = {"The Lamp", "The Ladle", "The Kite", "The Heron", "The Sickle", "The Open Door",
                                   "The Twins", "The Scales", "The Bridge", "The Knot", "The Moth", "The Two Sisters",
                                   "The Crook", "The Lost Lamb", "The Fold", "The Well", "The Drover", "The Long Way Home",
                                   "The Hare", "The Shut Eye", "The Thorn", "The Fern", "The Ghost Ship", "The Quiet One",
