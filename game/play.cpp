@@ -6,10 +6,10 @@ namespace play {
 using namespace orbit;
 
 void Play::start(const Level &l) {
-  const bool t = throwing, p = preview;
-  const Hand h0 = was[0], h1 = was[1];  // a trigger still held from before must not count as pressed
+  const Play o = *this;
   *this = Play();
-  throwing = t, preview = p, was[0] = h0, was[1] = h1;
+  throwing = o.throwing, preview = o.preview, pull = o.pull, tap = o.tap;
+  for (int c = 0; c < 2; c++) was[c] = o.was[c], raw[c] = o.raw[c];  // a trigger still held from before must not count as pressed
   level = l, bodies = l.bodies;
   litAt.assign(l.stars.size(), -1);
 }
@@ -32,13 +32,29 @@ int noteAt(V3 p) {
 // the sling: from the hand back through the anchor. a throw: the hand's own speed, over the last 0.08 s.
 V3 Play::launchVelocity(int side, V3 hand) const {
   V3 v;
-  if (!throwing) v = (anchor - hand) * kPullGain;
+  if (!throwing) v = (anchor - held(hand)) * kPullGain;
   else if (track[side].size() > 1) {
     const auto &a = track[side].front(), &b = track[side].back();
-    if (b.first > a.first) v = (b.second - a.second) * (1.0f / (b.first - a.first));
+    if (b.first > a.first) v = (b.second - a.second) * (pull / (b.first - a.first));
   }
   const float s = len(v);
   return s > kMaxSpeed ? v * (kMaxSpeed / s) : v;
+}
+
+int Play::sunFor(int side, V3 hand) const {
+  int best = -1;
+  float d = orrery ? kGrabSun : 99;  // in a puzzle the nearest, however far. in the Orrery a grip in the open makes a new one
+  for (int i = 0; i < (int)bodies.size(); i++)
+    if (bodies[i].movable && i != sunIn[1 - side] && len(bodies[i].pos - hand) < d) d = len(bodies[i].pos - hand), best = i;
+  return best;
+}
+
+void Play::settle(const Hand hands[2]) {
+  for (int c = 0; c < 2; c++) {
+    raw[c] = hands[c];
+    if (holder != c) was[c].trigger = hands[c].trigger;
+    if (sunIn[c] < 0) was[c].grip = hands[c].grip;
+  }
 }
 
 void Play::endTry() {
@@ -55,13 +71,19 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
   clock += dt;
   auto say = [&](Event::Kind k, int side, int index, V3 pos, float power = 1) { out.push_back({k, side, index, pos, power}); };
   for (int c = 0; c < 2; c++) {
-    const Hand &h = hands[c];
+    Hand h = hands[c];
+    if (tap) {
+      const bool t = h.trigger && !raw[c].trigger, g = h.grip && !raw[c].grip;
+      h.trigger = holder == c ? !t : t, h.grip = sunIn[c] >= 0 ? !g : g;
+    }
+    raw[c] = hands[c];
     track[c].push_back({clock, h.pos});
     while (track[c].size() > 2 && clock - track[c].front().first > 0.08f) track[c].pop_front();
     const bool press = h.tracked && h.trigger && !was[c].trigger, let = !h.trigger && was[c].trigger;
     // a comet: born in the cradle (anywhere in the Orrery), let go to launch
-    if (press && holder < 0 && !solved() && sunIn[c] < 0 && (orrery || len(h.pos - level.cradle) < kGrabCradle)) {
+    if (press && holder < 0 && !solved() && sunIn[c] < 0) {
       holder = c, anchor = orrery ? h.pos : level.cradle, tick = 0;
+      lend = len(h.pos - anchor) < kGrabCradle ? V3{} : anchor - h.pos;  // a hand in the cradle holds the comet itself
       say(Event::Take, c, 0, anchor);
     }
     if (holder == c) {
@@ -86,7 +108,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
           if (!orrery) endTry(), comets.clear();
           if ((int)comets.size() >= kMaxComets) comets.erase(comets.begin());
           Comet k;
-          k.f.p = throwing ? h.pos : anchor, k.f.v = v, k.f.sky = sky, k.hue = 0.13f * hue++;
+          k.f.p = throwing ? held(h.pos) : anchor, k.f.v = v, k.f.sky = sky, k.hue = 0.13f * hue++;
           comets.push_back(k);
           throws++;
           say(Event::Launch, c, 0, k.f.p, power);
@@ -95,10 +117,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
     }
     // suns: grip near one. in a puzzle they are fixed while a comet flies, so taking one calls the comet back.
     if (h.tracked && h.grip && !was[c].grip && holder != c && !solved()) {
-      int best = -1;
-      float d = kGrabSun;
-      for (int i = 0; i < (int)bodies.size(); i++)
-        if (bodies[i].movable && i != sunIn[1 - c] && len(bodies[i].pos - h.pos) < d) d = len(bodies[i].pos - h.pos), best = i;
+      int best = sunFor(c, h.pos);
       if (best < 0 && orrery && (int)bodies.size() < kMaxSuns) {
         Body b;
         // what the sky has least of: a small sun, then a pulsar, then a black hole
@@ -111,13 +130,13 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
       }
       if (best >= 0) {
         if (!orrery && !comets.empty()) endTry(), comets.clear();
-        sunIn[c] = best, grabOffset[c] = bodies[best].pos - h.pos;
+        sunIn[c] = best, grabOffset[c] = bodies[best].pos - h.pos, grabHand[c] = h.pos;
         say(Event::SunTaken, c, best, bodies[best].pos);
       }
     }
     if (sunIn[c] >= 0) {
       Body &b = bodies[sunIn[c]];
-      const V3 p = h.pos + grabOffset[c];
+      const V3 p = grabHand[c] + (h.pos - grabHand[c]) * pull + grabOffset[c];
       b.pos = {std::clamp(p.x, -0.9f, 0.9f), std::clamp(p.y, 0.6f, 2.0f), std::clamp(p.z, -1.5f, -0.2f)};
       if (!h.grip) {
         // let go under the sheet: it is gone (free play only, and never the last)

@@ -38,8 +38,8 @@ float introT = 0;
 float demoT = 0, demoEnd = 0, clockT = 0, shownAt = 0;
 struct Best { int throws = 0; } best[orbit::kWorlds * orbit::kPerWorld];  // 0 = not solved
 constexpr int kLevels = orbit::kWorlds * orbit::kPerWorld;
-bool throwing = false, preview = true, ghosts = true, openAll = false;
-int musicVol = 7, fxVol = 9, sheet = 1;
+bool throwing = false, preview = true, ghosts = true, openAll = false, tap = false;
+int musicVol = 7, fxVol = 9, sheet = 1, movement = 0;  // movement: 0 full, 1 less, 2 least
 const float kWhite[3] = {1, 1, 1}, kGold[3] = {1.0f, 0.78f, 0.38f}, kDim[3] = {0.48f, 0.56f, 0.70f}, kSoft[3] = {0.75f, 0.82f, 0.95f}, kFaint[3] = {0.30f, 0.35f, 0.45f};
 play::Hand hands[2];
 render::HandPose poses[2];
@@ -48,6 +48,7 @@ render::HandPose poses[2];
 void save() {
   if (FILE *f = std::fopen(STORAGE "save.txt", "w")) {
     std::fprintf(f, "o %d %d %d %d %d %d %d\n", throwing, preview, ghosts, openAll, musicVol, fxVol, sheet);
+    std::fprintf(f, "a %d %d\n", movement, tap);
     if (seen) std::fprintf(f, "i 1\n");
     for (int i = 0; i < kLevels; i++)
       if (best[i].throws) std::fprintf(f, "p %d %d\n", i, best[i].throws);
@@ -55,7 +56,7 @@ void save() {
   }
 }
 void apply() {
-  game.throwing = throwing, game.preview = preview;
+  game.throwing = throwing && !demo, game.preview = preview, game.tap = tap && !demo, game.pull = demo ? 1 : 1 + 0.5f * movement;
   synth::volume(musicVol / 10.0f, fxVol / 10.0f);
 }
 void load() {
@@ -64,6 +65,7 @@ void load() {
     while (std::fgets(line, sizeof line, f)) {
       int a, b, v[7];
       if (line[0] == 'i') seen = true;
+      else if (std::sscanf(line, "a %d %d", &a, &b) == 2) movement = std::clamp(a, 0, 2), tap = b;
       else if (std::sscanf(line, "p %d %d", &a, &b) == 2 && a >= 0 && a < kLevels && b > 0) best[a].throws = b;
       else if (std::sscanf(line, "o %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6) == 7)
         throwing = v[0], preview = v[1], ghosts = v[2], openAll = v[3], musicVol = std::clamp(v[4], 0, 10), fxVol = std::clamp(v[5], 0, 10), sheet = std::clamp(v[6], 0, 1);
@@ -191,36 +193,40 @@ std::vector<std::string> pauseRows() {
   if (game.orrery) return {"CARRY ON", "CLEAR THE COMETS", "START AGAIN", "OPTIONS", "LEAVE"};
   return {"CARRY ON", "START THIS SKY AGAIN", "SKIP TO THE NEXT", "OPTIONS", "CHOOSE A SKY", "LEAVE"};
 }
-const int kOptions = 9;
+const int kOptions = 11;
 std::string bar(int v) { return "< " + std::string(v, '|') + std::string(10 - v, '.') + " >"; }
 std::string optionRow(int i) {
   auto on = [](const char *n, bool v) { return std::string(n) + (v ? "   ON" : "   OFF"); };
   switch (i) {
     case 0: return std::string("LAUNCH   < ") + (throwing ? "THROW" : "SLING") + " >";
-    case 1: return on("SHOW THE WAY", preview);
-    case 2: return on("OLD PATHS", ghosts);
-    case 3: return on("SHEET OF SPACE", sheet);
-    case 4: return "MUSIC   " + bar(musicVol);
-    case 5: return "SOUNDS   " + bar(fxVol);
-    case 6: return on("OPEN EVERY WORLD", openAll);
-    case 7: return "SEE THE OPENING AGAIN";
+    case 1: return std::string("MOVEMENT   < ") + (movement == 2 ? "LEAST" : movement ? "LESS" : "FULL") + " >";
+    case 2: return std::string("BUTTONS   < ") + (tap ? "TAP" : "HOLD") + " >";
+    case 3: return on("SHOW THE WAY", preview);
+    case 4: return on("OLD PATHS", ghosts);
+    case 5: return on("SHEET OF SPACE", sheet);
+    case 6: return "MUSIC   " + bar(musicVol);
+    case 7: return "SOUNDS   " + bar(fxVol);
+    case 8: return on("OPEN EVERY WORLD", openAll);
+    case 9: return "SEE THE OPENING AGAIN";
   }
   return "BACK";
 }
 const char *optionHelp(int i) {
-  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "DOTS SHOW THE PATH WHILE YOU PULL, FURTHER AFTER EVERY MISS", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
+  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "LESS: SMALLER MOVES OF THE HAND DO THE SAME.  LEAST: HALF THE WAY", "TAP: PRESS TO TAKE, PRESS AGAIN TO LET GO. NOTHING TO HOLD DOWN", "DOTS SHOW THE PATH WHILE YOU PULL, FURTHER AFTER EVERY MISS", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
                                     "THE NET BELOW, BENT BY EVERY SUN", " ", " ", "TRY ANY SKY WITHOUT SOLVING THE ONES BEFORE", "ANY BUTTON ENDS IT", " "};
   return h[i];
 }
 void setOption(int i, int dir) {
   auto vol = [&](int &v) { v = dir ? std::clamp(v + dir, 0, 10) : (v + 1) % 11; };
   if (i == 0) throwing = !throwing;
-  if (i == 1) preview = !preview;
-  if (i == 2) ghosts = !ghosts;
-  if (i == 3) sheet = !sheet;
-  if (i == 4) vol(musicVol);
-  if (i == 5) vol(fxVol), synth::play(synth::Bell, synth::note(0, 5), 0.8f, 0);
-  if (i == 6) openAll = !openAll;
+  if (i == 1) movement = (movement + (dir < 0 ? 2 : 1)) % 3;
+  if (i == 2) tap = !tap;
+  if (i == 3) preview = !preview;
+  if (i == 4) ghosts = !ghosts;
+  if (i == 5) sheet = !sheet;
+  if (i == 6) vol(musicVol);
+  if (i == 7) vol(fxVol), synth::play(synth::Bell, synth::note(0, 5), 0.8f, 0);
+  if (i == 8) openAll = !openAll;
   apply(), save();
 }
 
@@ -255,6 +261,7 @@ void introSound(float t0, float t) {
 }
 
 void frameLogic(float dt, const Nav &nav) {
+  const bool playing = screen == Screen::Playing;
   clockT += dt;
   const int rows = screen == Screen::Title ? 7 : screen == Screen::Pause ? (int)pauseRows().size() : screen == Screen::Options ? kOptions : 0;
   if (rows) {
@@ -359,6 +366,7 @@ void frameLogic(float dt, const Nav &nav) {
       break;
     }
   }
+  if (!playing) game.settle(hands);
   // the little sky behind the menus: a few comets on lasting orbits
   if (backdrop.bodies.empty() || backdrop.clock > 110) {
     backdrop.startOrrery();
@@ -434,8 +442,8 @@ void compose(render::Scene &s) {
   } else if (screen == Screen::Help) {
     static const char *title[3] = {"THE COMET", "THE SUNS", "THE ORRERY"};
     static const char *lines[3][6] = {
-        {"REACH INTO THE BRASS CRADLE AND HOLD THE TRIGGER", "PULL BACK, LIKE A SLING. FURTHER IS FASTER", "LET GO, AND GRAVITY DOES THE REST", "", "WAKE EVERY STAR WITH A SINGLE COMET", "THERE IS NO CLOCK AND NO LIMIT TO THE TRIES"},
-        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP NEAR IT AND CARRY IT", "DARK STARS PUSH. PAIRED HOOPS OF LIGHT ARE DOORS", "A PULSAR'S BEAM PUSHES. A BLACK HOLE LETS NOTHING GO", "A RED GIANT BLOWS UP, AND THROWS YOUR COMET OUT"},
+        {"HOLD THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE", "PULL BACK, LIKE A SLING. FURTHER IS FASTER", "LET GO, AND GRAVITY DOES THE REST", "", "WAKE EVERY STAR WITH A SINGLE COMET", "SMALLER MOVES, OR NOTHING TO HOLD: SEE OPTIONS"},
+        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP, FROM ANYWHERE, AND MOVE IT", "DARK STARS PUSH. PAIRED HOOPS OF LIGHT ARE DOORS", "A PULSAR'S BEAM PUSHES. A BLACK HOLE LETS NOTHING GO", "A RED GIANT BLOWS UP, AND THROWS YOUR COMET OUT"},
         {"FREE PLAY, WITH NOTHING TO SOLVE", "TRIGGER ANYWHERE: A NEW COMET", "GRIP ANYWHERE: A SUN, THEN A PULSAR, THEN A BLACK HOLE", "DROP A SUN THROUGH THE NET TO REMOVE IT", "", "COMETS THAT CROSS THE GREEN RING SING"}};
     text(title[pageNo], 2.36f, 0.17f, kWhite);
     for (int i = 0; i < 6; i++) text(lines[pageNo][i], 2.02f - 0.15f * i, 0.082f, i == 4 && pageNo == 0 ? kGold : kSoft);
@@ -443,8 +451,8 @@ void compose(render::Scene &s) {
     text(std::string("LEFT AND RIGHT: PAGE ") + std::to_string(pageNo + 1) + " OF 3", 0.80f, 0.052f, kDim);
   } else if (screen == Screen::Options) {
     text("OPTIONS", 2.36f, 0.17f, kWhite);
-    for (int i = 0; i < kOptions; i++) text(optionRow(i), 2.06f - 0.132f * i, i == sel ? 0.105f : 0.088f, i == sel ? kGold : kSoft);
-    text(optionHelp(sel), 0.80f, 0.058f, kDim);
+    for (int i = 0; i < kOptions; i++) text(optionRow(i), 2.08f - 0.114f * i, i == sel ? 0.100f : 0.082f, i == sel ? kGold : kSoft);
+    text(optionHelp(sel), 0.76f, 0.058f, kDim);
   } else if (screen == Screen::Credits) {
     text(pageNo ? "EVERY SKY IS LIT" : "PERIHELION", 2.40f, 0.18f, pageNo ? kGold : kWhite);
     text(pageNo ? "THANK YOU FOR PLAYING" : "A GAME ABOUT FALLING, AND MISSING", 2.20f, 0.07f, kDim);
@@ -481,10 +489,10 @@ void compose(render::Scene &s) {
       // a first word about each new thing; the opening sky teaches the sling step by step
       const char *say = nullptr;
       if (demo) say = "ANY BUTTON: BACK TO THE MENU";
-      else if (levelNo == 0) say = game.holder >= 0 ? (throwing ? "THROW IT!" : "PULL BACK, AIM WITH THE DOTS, LET GO") : game.throws ? "WAKE BOTH STARS WITH ONE COMET. TRY AGAIN!" : "PUT A POINTER IN THE BRASS CRADLE AND HOLD THE TRIGGER";
+      else if (levelNo == 0) say = game.holder >= 0 ? (throwing ? "THROW IT!" : tap ? "PULL BACK, AIM WITH THE DOTS, PRESS AGAIN" : "PULL BACK, AIM WITH THE DOTS, LET GO") : game.throws ? "WAKE BOTH STARS WITH ONE COMET. TRY AGAIN!" : tap ? "PRESS THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE" : "HOLD THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE";
       else if (levelNo == 1 && game.throws < 3) say = "THE NET SHOWS WHERE SPACE IS BENT";
       else if (i == 0 && game.throws < 3) {
-        static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP NEAR THE HOOPED SUN AND CARRY IT", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER",
+        static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP AND MOVE THE HOOPED SUN. NO NEED TO REACH", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER",
                                                            "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE", "ITS GAS IS SOFT. SOON AFTER YOU LET GO, IT BLOWS UP"};
         say = intro[w];
       } else if (levelNo == 27 && game.throws < 3) say = "TWO SUNS DANCE ROUND ONE EMPTY POINT";
@@ -676,7 +684,8 @@ int main(int argc, char **argv) {
 #endif
   uint32_t last = 0;
   double before = platform::seconds(), nextLog = 0, busy = 0;
-  int frames = 0;
+  int frames = 0, over = 0, missed = 0;
+  double worst = 0, gap = 0, lastFrame = 0;
   float depthZ = -0.5f;
   while (platform::poll() && !quit) {
     vr::Frame f;
@@ -721,11 +730,19 @@ int main(int argc, char **argv) {
         drawEyes(f, s);
         glFinish();
         vr_eyes::fill(f.buffer);
-        busy += platform::seconds() - t0, frames++;
+        const double took = platform::seconds() - t0;
+        busy += took, frames++, worst = std::max(worst, took), over += took > 1 / 60.0;
+        // a gap of more than one and a half slots between two frames: the player was shown an old one
+        if (lastFrame > 0 && t0 - lastFrame > 0.025) missed += (int)((t0 - lastFrame) * 60 + 0.5) - 1, gap = std::max(gap, t0 - lastFrame);
+        lastFrame = t0;
         vr::submit();
       }
       vr::waitSlot();
-      if (t0 > nextLog && frames) platform::log("perihelion: %d frames, %.1f ms each", frames, busy / frames * 1000), nextLog = t0 + 10, frames = 0, busy = 0;
+      if (t0 > nextLog && frames) {
+        const char *where = screen == Screen::Playing ? game.orrery ? "orrery" : game.level.name : screen == Screen::Intro ? "opening" : "menu";
+        platform::log("perihelion: %d frames in %.2f s, mean %.1f ms, slowest %.1f ms, over budget %d, missed %d, longest gap %.0f ms | %s, throws %d", frames, t0 - nextLog + 5, busy / frames * 1000, worst * 1000, over, missed, gap * 1000, where, game.throws);
+        nextLog = t0 + 5, frames = over = missed = 0, busy = worst = gap = 0;
+      }
     } else {
       drawFlat(s);
       platform::swap();

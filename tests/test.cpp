@@ -79,6 +79,48 @@ int main() {
       CHECK(count(e, play::Event::Star) == (int)l.stars.size() && count(e, play::Event::Solved) == 1, "%zu events", i);
     }
   }
+  // 4b. nobody has to reach: every sky with the hands resting low at the sides, each movement half as long, and buttons tapped instead of held
+  for (size_t i = 0; i < levels().size(); i++) {
+    const Level &l = levels()[i];
+    int movable = 0;
+    for (const Body &b : l.bodies) movable += b.movable;
+    play::Play p;
+    p.start(l), p.pull = 2, p.tap = true;
+    play::Bot bot(l);
+    std::vector<play::Event> e;
+    play::Hand was[2];
+    V3 base[2], rest[2] = {{-0.35f, 0.85f, -0.10f}, {0.35f, 0.85f, -0.10f}}, at[2] = {rest[0], rest[1]};
+    float far = 0;
+    for (float t = 0; t < bot.launchTime() + kLife / play::kSlow && !p.solved(); t += 1 / 60.0f) {
+      play::Hand h[2], g[2];
+      bot.hands(t, h);
+      for (int c = 0; c < 2; c++) {
+        const bool now = c ? h[c].trigger : h[c].grip, before = c ? was[c].trigger : was[c].grip;
+        if (now && !before) base[c] = h[c].pos, at[c] = c || movable == 1 ? rest[c] : h[c].pos;  // with two suns to choose from, the hand goes to the one meant
+        g[c].tracked = true, g[c].pos = now || before ? at[c] + (h[c].pos - base[c]) * 0.5f : at[c];
+        if (now || before) far = std::max(far, len(g[c].pos - at[c]));
+        (c ? g[c].trigger : g[c].grip) = now != before;
+        was[c] = h[c];
+      }
+      p.update(1 / 60.0f, g, e);
+    }
+    CHECK(p.solved() && p.throws == 1, "%zu %s: not without reaching: solved %d, %d throws", i, l.name, p.solved(), p.throws);
+    CHECK(movable || far < 0.20f, "%zu %s: the hand still moves %.2f m", i, l.name, far);
+  }
+  // a button held since the menu takes nothing until it is pressed again
+  for (bool tap : {false, true}) {
+    play::Play p;
+    p.start(levels()[0]), p.tap = tap;
+    std::vector<play::Event> e;
+    play::Hand h[2];
+    h[1].tracked = h[1].trigger = true;
+    p.settle(h), p.update(1 / 60.0f, h, e);
+    CHECK(p.holder < 0, "the menu's press took a comet");
+    h[1].trigger = false, p.update(1 / 60.0f, h, e), h[1].trigger = true, p.update(1 / 60.0f, h, e);
+    CHECK(p.holder == 1, "a fresh press must take it");
+    h[1].trigger = false, p.update(1 / 60.0f, h, e);
+    CHECK((p.holder == 1) == tap, "tap keeps hold, hold lets go");
+  }
   // a comet let go on another beat of the pulsar flies the same; off the beat it does not
   for (size_t i = 36; i < 42; i++) {
     const Level &l = levels()[i];
@@ -116,10 +158,10 @@ int main() {
     h[1].tracked = h[0].tracked = true;
     auto run = [&](float t) { for (; t > 0; t -= 1 / 60.0f) p.update(1 / 60.0f, h, e); };
     h[1].pos = l.cradle + V3{0, -0.4f, 0}; h[1].trigger = true; run(0.1f);
-    CHECK(p.holder < 0, "took a comet from afar");
+    CHECK(p.holder == 1 && p.aim.empty(), "a comet must come to a hand anywhere, and not pull by itself");
     h[1].trigger = false; run(0.1f);
     h[1].pos = l.cradle; h[1].trigger = true; run(0.1f); h[1].trigger = false; run(0.1f);
-    CHECK(count(e, play::Event::Cancel) == 1 && p.throws == 0, "tiny pull launched");
+    CHECK(count(e, play::Event::Cancel) == 2 && p.throws == 0, "tiny pull launched");
     h[1].trigger = true; run(0.1f); h[1].pos = l.cradle + V3{0.2f, 0, 0.2f} * (l.cradle.x < p.bodies[0].pos.x ? 1 : -1); run(0.1f);
     CHECK(!p.aim.empty(), "no preview");
     h[1].trigger = false; run(0.2f);

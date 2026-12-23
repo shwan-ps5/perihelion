@@ -664,7 +664,7 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     if (b.movable) {
       // a brass hoop says: you can hold this. it warms as a hand comes near.
       float near = 0;
-      for (int k = 0; k < 2; k++) near = std::max(near, p.sunIn[k] == (int)i ? 1.0f : std::clamp(1.6f - len(s.hands[k].pos - at) / play::kGrabSun, 0.0f, 0.6f));
+      for (int k = 0; k < 2; k++) near = std::max(near, p.sunIn[k] == (int)i ? 1.0f : std::clamp(1.6f - len(s.hands[k].pos - at) / play::kGrabSun, 0.0f, 0.6f)), near = std::max(near, !p.orrery && s.hands[k].tracked && p.sunIn[k] < 0 && p.sunFor(k, s.hands[k].pos) == (int)i ? 0.3f : 0.0f);
       const float R = b.kind == Body::Pulsar ? 0.055f : b.kind == Body::Hole ? r * 2.6f : r * 1.75f;
       m.mesh(ring, move(at) * turn({1, 0.3f, 0}, 1.2f + 0.3f * std::sin(t * 0.5f)) * turn({0, 0, 1}, t * 0.4f) * scaled(R, R, R), 0, mix({0.9f, 0.62f, 0.30f}, {1.6f, 1.2f, 0.7f}, near));
       if (near > 0) g.spot(at, r * 3.2f, kGold * (0.35f * near));
@@ -724,10 +724,11 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     if (ready) g.spot(at, 0.018f + 0.004f * pulse(t, 3), kWhite * 0.9f), g.spot(at, 0.09f, kTeal * (0.20f + 0.15f * pulse(t, 3) + 0.4f * near));
   }
   if (p.holder >= 0) {
-    const V3 hand = s.hands[p.holder].pos;
+    const V3 real = s.hands[p.holder].pos, hand = p.held(real);
+    if (len(real - hand) > 0.03f) g.beam(real, hand, 0.0015f, 0.0015f, kTeal * 0.35f, kTeal * 0.10f), g.spot(real, 0.03f, kTeal * 0.5f);  // held from afar
     const Rgb c = cometColour(0.13f * p.throws);
     const V3 from = p.throwing ? hand : p.anchor;
-    const float pull = std::min(1.0f, len(p.launchVelocity(p.holder, hand)) / kMaxSpeed);
+    const float pull = std::min(1.0f, len(p.launchVelocity(p.holder, real)) / kMaxSpeed);
     if (!p.throwing) {
       g.beam(p.anchor, hand, 0.003f, 0.007f, c * 0.9f, c * 0.4f), g.beam(p.anchor, hand, 0.016f, 0.030f, c * (0.25f + 0.4f * pull), c * 0.08f);
       for (size_t i = 3; i < p.aim.size(); i += 3) {

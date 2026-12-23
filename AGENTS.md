@@ -53,6 +53,10 @@ no bloom in the headset: glows are sprites. nebula baked per world into a 1536^2
 Ran first time: 60 fps, 5.5-6.2 ms a frame, tracking fine. Player stuck on The Heron: the pull went to 0.93 m, into the lap. => kLap (centre() lifts such skies), and a preview that
 grows with the misses, stars that glow when the aimed path touches them (Play::previewTime, aimLit, Event::Aimed).
 
+Second report, same evening: the chair's arm was in the way, and R3 cannot help (sky and chair both follow the head). => nobody reaches: trigger/grip work from anywhere, only the
+movement counts (Play::lend, held(), sunFor()); Options MOVEMENT (Play::pull 1/1.5/2) and BUTTONS (Play::tap). test 4b plays every sky with hands at the sides. keep it so: no new
+feature may need a reach, two hands at once, or a held button without a tap way. Play::settle() in menus, or the press that chose BEGIN takes a comet.
+
 ## unverified on hardware (not reported yet)
 frame rate and any picture at all on the console; baking to a texture in VR; haptics felt or not; reach of cradle and suns for a real arm; sling accuracy; text size;
 grip = L1/R1 bits; whether losing tracking mid-pull behaves. ideas waiting for that: 4x MSAA in the headset, a gentler or longer preview, more worlds.

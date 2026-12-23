@@ -4,7 +4,7 @@
 
 ![The opening: a comet writes the title in stars](docs/images/opening.jpg)
 
-A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and Sense controllers. You stand among small burning suns. Reach into the brass cradle, hold the trigger, pull back like a sling and let go: real gravity bends your comet's path. Wake every sleeping star with a single comet, and the sky plays you its tune.
+A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and Sense controllers. You stand among small burning suns. Hold the trigger, pull back like a sling and let go: real gravity bends your comet's path. Wake every sleeping star with a single comet, and the sky plays you its tune.
 
 - **54 skies in nine worlds**: one sun, two suns, suns you can pick up and carry, dark stars that push, suns that move, true binary pairs, doors in space, pulsars that sweep and keep the beat, black holes that bend the starlight, and red giants that blow up while your comet is in flight.
 - **The Orrery**: free play. Make suns, fling comets into orbit, and listen: every comet that crosses the ring sings.
@@ -13,6 +13,8 @@ A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and 
 | | | |
 | --- | --- | --- |
 | ![A black hole](docs/images/black-hole.jpg) | ![A supernova](docs/images/supernova.jpg) | ![The Orrery](docs/images/orrery.jpg) |
+
+**Made to be played your way**: sitting or standing, with either hand, and with one hand alone. You never have to reach: the trigger takes the comet from wherever your hand is comfortable, and the grip does the same for a sun. In Options, MOVEMENT makes smaller moves of the hand do the same, and BUTTONS: TAP means nothing has to be held down. No clock, and any sky can be skipped.
 
 **Controls**: trigger, take and launch a comet. Grip, carry a hooped sun. Options or Triangle, pause. Circle or Square, call the comet back. R3 or L3, centre the view.
 

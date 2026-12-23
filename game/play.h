@@ -38,6 +38,9 @@ class Play {
   void clearComets() { comets.clear(); }
 
   bool throwing = false;  // Options LAUNCH: false = pull back like a sling, true = a real throw
+  // reach: nobody has to. trigger or grip works wherever the hand is, and only its movement from there counts (lend, grabHand).
+  float pull = 1;         // Options MOVEMENT: how much further than the hand the sling and a carried sun move (1, 1.5, 2)
+  bool tap = false;       // Options BUTTONS: press once to take, once more to let go, for hands that cannot keep a trigger squeezed
   bool preview = true;    // the first part of the path is shown while a sling is held
 
   // for drawing
@@ -62,9 +65,13 @@ class Play {
   bool solved() const { return solvedAt >= 0; }
   float flightTime() const { return !orrery && !comets.empty() ? comets[0].f.t : 0; }  // of the moving suns
   V3 launchVelocity(int side, V3 hand) const;
+  V3 held(V3 hand) const { return throwing ? hand + lend : anchor + (hand + lend - anchor) * pull; }  // where the sling's end is for a hand at `hand`
+  int sunFor(int side, V3 hand) const;  // the sun a grip would take, or -1
+  void settle(const Hand hands[2]);     // call while in a menu: a button already down when play goes on is not a press
 
  private:
-  Hand was[2];
+  Hand was[2], raw[2];  // raw: as they came, before tap
+  V3 lend, grabHand[2];  // cradle - hand when the comet was taken; hand when the sun was
   std::deque<std::pair<float, V3>> track[2];  // hand positions of the last 0.1 s
   V3 grabOffset[2];
   float acc = 0, trailAcc = 0;
