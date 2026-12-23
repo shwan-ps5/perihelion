@@ -18,7 +18,7 @@ A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and 
 
 **Controls**: trigger, take and launch a comet. Grip, carry a hooped sun. Options or Triangle, pause. Circle or Square, call the comet back. R3 or L3, centre the view.
 
-**Status: beta.** [Download](https://github.com/shwan-ps5/perihelion/releases) and copy the `PPSA99985` folder to `/data/homebrew/` or a USB drive. Tested by one person on one PS5 Pro (firmware 13.60): a steady 60 frames a second in the first two worlds. The later worlds pass every automatic test but have not been played in a headset yet, and a standard PS5 is untested: [tell us how it runs](https://github.com/shwan-ps5/perihelion/issues). The controllers do not vibrate yet. Desktop preview: `make play` (needs SDL2 and OpenGL 4.6). Console build: `bash ps5/build.sh`.
+**Status: beta.** [Download](https://github.com/shwan-ps5/perihelion/releases) and copy the `PPSA99985` folder to `/data/homebrew/` or a USB drive. Tested by one person on one PS5 Pro (firmware 13.60): a steady 60 frames a second in the first two worlds. The later worlds pass every automatic test but have not been played in a headset yet, and a standard PS5 is untested: [tell us how it runs](https://github.com/shwan-ps5/perihelion/issues/1). The controllers do not vibrate yet. Desktop preview: `make play` (needs SDL2 and OpenGL 4.6). Console build: `bash ps5/build.sh`.
 
 ## How it was made
 
