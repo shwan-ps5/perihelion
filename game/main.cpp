@@ -511,6 +511,19 @@ void drawFlat(render::Scene &s) {
 }
 
 #ifndef PLATFORM_PS5
+// the launcher icon's scene: one sun, and one comet that has just swung round it, which is what the name means
+void iconScene() {
+  orbit::Level l{};
+  l.name = "", l.cradle = {0, -5, 5};
+  orbit::Body b;
+  b.pos = b.sol = {0, 1.5f, -0.85f}, b.mass = 1;
+  l.bodies = {b};
+  game.start(l), sheet = 0, go(Screen::Playing);
+  const float near = 0.125f, e = 0.66f, far = near * (1 + e) / (1 - e), v = std::sqrt(orbit::kGravity * (1 - e) / far), a = 3.75f;  // lies out to the lower left
+  play::Comet c;
+  c.f.p = b.pos + V3{std::cos(a), std::sin(a), 0} * far, c.f.v = V3{-std::sin(a), std::cos(a), 0} * -v;
+  game.comets.push_back(c);
+}
 // a scripted session of free play: nine comets flung round the sun
 void orreryHands(float t) {
   const int n = (int)(t / 0.8f);
@@ -609,6 +622,10 @@ int main(int argc, char **argv) {
   if (!start && !shot && !video && !seen) startIntro();
   if (start) {
     const std::string s = start;
+#ifndef PLATFORM_PS5
+    if (s == "icon") iconScene();
+    else
+#endif
     if (s == "intro") startIntro();
     else if (s == "levels") go(Screen::Levels);
     else if (s == "options") go(Screen::Options);
