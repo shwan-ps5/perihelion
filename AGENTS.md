@@ -60,6 +60,8 @@ feature may need a reach, two hands at once, or a held button without a tap way.
 Third session: 395 s, 60.00 fps, no missed frame in play, slowest 9.5 ms. The Heron took 11+ throws, The Kite 3+ => switched (Heron is now slot 3; forging slots 2-3 again needs the same).
 "forgives" says how near the known throw is good enough, not how hard it is to FIND: tools/find.cpp estimates that (g++ -std=c++17 -O2 tools/find.cpp core/orbit.cpp). Share of rough
 throws that light all: slots 0-3 3-5 %, 4 (Sickle) and 5 0.3 %: a steep step, watch it in tests.
+Fourth session, every sky so far 60 fps: throws Sickle 5, Open Door 12, Twins 2, Scales 2, Bridge 1, Knot 7: they follow find.cpp's numbers. Open Door forged again (forge 40 41 5 6;
+Want::find, 0.3 % -> 1.4 %). ask for `find` when forging any early sky.
 Known: scePadSetVibration on the Sense pads answers 0x80920003 (invalid handle): no buzz is felt. nothing may depend on it.
 
 ## unverified on hardware (not reported yet)

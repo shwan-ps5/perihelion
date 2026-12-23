@@ -29,7 +29,17 @@ static V3 shaky(Rng &r, V3 v) {
   return (unit(v) + V3{gauss(r, 0.028f), gauss(r, 0.028f), gauss(r, 0.028f)}) * (s * (1 + gauss(r, 0.04f)));
 }
 
-struct Want { int stars; float forgive, turn; bool pair = false, gas = false; };
+struct Want { int stars; float forgive, turn; bool pair = false, gas = false; float find = 0; };  // find: at least this share of rough throws lights all (0: do not ask)
+
+// how hard the throw is to find, not to repeat: rough throws at the nearest star, any strength; the share that lights all (as tools/find.cpp)
+static float findable(Rng &r, const Level &l, const std::vector<Body> &b, int n) {
+  V3 near = l.stars[0];
+  for (V3 s : l.stars) if (len(s - l.cradle) < len(near - l.cradle)) near = s;
+  const V3 d = unit(near - l.cradle);
+  int ok = 0;
+  for (int i = 0; i < n; i++) ok += solves(l, b, unit(d + V3{gauss(r, 0.22f), gauss(r, 0.22f), gauss(r, 0.22f)}) * uni(r, 0.4f, 2.2f));
+  return (float)ok / n;
+}
 
 static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) {
   l = Level();
@@ -199,6 +209,7 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     shut.gates.clear();
     if (anyone(bodies, shut, 400)) return false;
   }
+  if (w.find > 0 && (findable(r, l, bodies, 400) < w.find * 0.5f || findable(r, l, bodies, 5000) < w.find)) return false;
   // wide, in front, and as hard as asked
   V3 lo = l.stars[0], hi = lo;
   for (V3 s : l.stars) lo = {std::min(lo.x, s.x), std::min(lo.y, s.y), std::min(lo.z, s.z)}, hi = {std::max(hi.x, s.x), std::max(hi.y, s.y), std::max(hi.z, s.z)};
@@ -232,6 +243,7 @@ int main(int argc, char **argv) {
       w.pair = world == 4 && i >= 3, w.gas = world == 8 && i % 2 == 1;
       if (w.pair) w.forgive += 0.12f;
       if (world == 8) w.turn = 0.5f + 0.2f * i, w.forgive -= 0.08f;
+      if (k == 5) w.find = 0.011f;  // the first world ends with a step, not a wall: 0.3 % took the first player 12 throws
       Rng r(seed * 1000 + k);
       long tried = 0;
       const auto t0 = std::chrono::steady_clock::now();
