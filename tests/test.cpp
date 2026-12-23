@@ -40,6 +40,14 @@ int main() {
     const auto bodies = solvedBodies(l);
     Flight f; f.p = l.cradle, f.v = l.throwV;
     CHECK(fly(l, bodies, f), "%zu %s: known throw fails", i, l.name);
+    // in the middle of the view, and within reach: the cradle always, the suns that are to be carried
+    float lo = 9, hi = -9;
+    for (V3 s : l.stars) lo = std::fmin(lo, s.x), hi = std::fmax(hi, s.x);
+    for (const Body &b : l.bodies) lo = std::fmin(lo, b.pos.x), hi = std::fmax(hi, b.pos.x);
+    CHECK(lo > -0.75f && hi < 0.75f && std::fabs(lo + hi) < 0.75f, "%zu %s off centre: %.2f..%.2f", i, l.name, lo, hi);
+    CHECK(std::fabs(l.cradle.x) < 0.6f && l.cradle.y > 0.8f && l.cradle.y < 1.75f, "%zu %s cradle at %.2f %.2f", i, l.name, l.cradle.x, l.cradle.y);
+    for (const Body &b : l.bodies)
+      if (b.movable) CHECK(len(b.sol - V3{0, 1.4f, 0}) < 1.1f && len(b.pos - V3{0, 1.4f, 0}) < 1.1f, "%zu %s sun out of reach", i, l.name);
     CHECK(len(l.throwV) <= kMaxSpeed && l.throwV.x == l.throwV.x, "%zu speed", i);
     Flight s; s.p = l.cradle, s.v = l.throwV;
     CHECK(!fly(l, {}, s), "%zu %s: solved without gravity", i, l.name);

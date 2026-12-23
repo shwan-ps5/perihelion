@@ -464,7 +464,7 @@ Mat4 scaled(float x, float y, float z) { Mat4 m; m.m[0] = x, m.m[5] = y, m.m[10]
 Mat4 turn(V3 axis, float a) { const V3 n = unit(axis) * std::sin(a / 2); const float q[4] = {n.x, n.y, n.z, std::cos(a / 2)}; return rotation(q); }
 Mat4 move(V3 p) { return translation(p.x, p.y, p.z); }
 
-Rgb sunColour(float mass) { return mass < 0 ? kViolet : mass < 0.75f ? Rgb{1.0f, 0.50f, 0.22f} : mass < 1.1f ? kGold : Rgb{0.80f, 0.88f, 1.0f}; }
+Rgb sunColour(float mass) { return mass < 0 ? kViolet : mass < 0.75f ? Rgb{1.0f, 0.50f, 0.22f} : mass < 1.1f ? kGold : Rgb{0.42f, 0.62f, 1.0f}; }
 Rgb cometColour(float hue) {
   auto k = [&](float o) { return 0.55f + 0.45f * std::cos(6.2831853f * (hue + o)); };
   return {k(0.55f), k(0.85f), k(0.1f)};

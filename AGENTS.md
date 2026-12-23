@@ -23,6 +23,7 @@ Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI rea
 
 ## numbers that make the feel
 kGravity .35, kSlow .6 (comets run at 0.6 real time), kPullGain 6 /s, kMaxSpeed 2.2 m/s, kStarReach .075 m, kGrabCradle .17, kGrabSun .16, preview .75 s.
+levels are centred in x and y when loaded (centre() in orbit.cpp), so levels.inc holds them where the forge made them.
 changing the first, kMaxSpeed or kStarReach => forge new levels. A hand's error is modelled as 2.3 deg and 4 % (forge shaky(), test 3): UNVERIFIED on hardware.
 
 ## rendering rules

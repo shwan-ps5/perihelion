@@ -433,6 +433,8 @@ void drawEyes(const vr::Frame &f, render::Scene &s) {
     render::draw(frustum(f.eye[i].tan, 0.05f, 150) * eyeView(p, q), s);
   }
 }
+// the TV and desktop camera; the mouse is mapped back through the same numbers
+constexpr float kFlatTan = 0.62f, kFlatY = 1.50f, kFlatZ = 0.42f;
 void drawFlat(render::Scene &s) {
   if (bare) s.texts.clear();
   if (cover) s.texts = {{"PERIHELION", 0, 0.72f, -1.6f, 0.30f, {1, 1, 1}}};
@@ -440,7 +442,7 @@ void drawFlat(render::Scene &s) {
   s.hdr = true;
   render::postBegin(w, h);
   render::clear();
-  const float a = (float)w / h, k = 0.62f, tan[4] = {k * a, k * a, k, k}, eye[3] = {0, 1.62f, 0.62f}, tilt = -0.02f, q[4] = {std::sin(tilt / 2), 0, 0, std::cos(tilt / 2)};
+  const float a = (float)w / h, k = kFlatTan, tan[4] = {k * a, k * a, k, k}, eye[3] = {0, kFlatY, kFlatZ}, q[4] = {0, 0, 0, 1};
   render::draw(frustum(tan, 0.05f, 150) * eyeView(eye, q), s);
   render::postEnd();
 }
@@ -597,8 +599,8 @@ int main(int argc, char **argv) {
     int buttons;
     if (!vrOn && !demo && platform::mouse(mx, my, buttons)) {
       depthZ = std::clamp(depthZ - platform::pad().rx * dt * 0.6f, -1.4f, -0.1f);
-      const float a = (float)platform::width() / platform::height(), d = 0.62f - depthZ;
-      hands[1].tracked = true, hands[1].pos = {mx * 0.62f * a * d, 1.62f + my * 0.62f * d, depthZ};
+      const float a = (float)platform::width() / platform::height(), d = kFlatZ - depthZ;
+      hands[1].tracked = true, hands[1].pos = {mx * kFlatTan * a * d, kFlatY + my * kFlatTan * d, depthZ};
       hands[1].trigger = buttons & 1, hands[1].grip = buttons & 2;
       poseFromTip(1);
     }

@@ -61,10 +61,31 @@ std::vector<Body> solvedBodies(const Level &l) {
 
 const char *const kWorldNames[kWorlds] = {"FIRST LIGHT", "BINARY", "THE SHEPHERD", "THE SHY STAR", "CLOCKWORK", "THE WAY THROUGH"};
 
-const std::vector<Level> &levels() {
-  static const std::vector<Level> all = {
-#include "levels.inc"
+// the forge hangs its skies anywhere in the volume. moving a whole sky changes no flight in it, so each is moved to the middle of the view
+// (x and y; the depth is about reach, and stays).
+static void centre(Level &l) {
+  float lo[2] = {l.cradle.x, l.cradle.y}, hi[2] = {lo[0], lo[1]};
+  auto cover = [&](V3 p, float r) {
+    lo[0] = std::fmin(lo[0], p.x - r), hi[0] = std::fmax(hi[0], p.x + r), lo[1] = std::fmin(lo[1], p.y - r), hi[1] = std::fmax(hi[1], p.y + r);
   };
+  for (const Body &b : l.bodies) cover(b.pos, b.orbitR), cover(b.sol, b.orbitR);
+  for (V3 s : l.stars) cover(s, 0);
+  for (const Gate &g : l.gates) cover(g.a, 0), cover(g.b, 0);
+  const V3 by = {-(lo[0] + hi[0]) / 2, kCentre.y + 0.05f - (lo[1] + hi[1]) / 2, 0};
+  l.cradle = l.cradle + by;
+  for (Body &b : l.bodies) b.pos = b.pos + by, b.sol = b.sol + by;
+  for (V3 &s : l.stars) s = s + by;
+  for (Gate &g : l.gates) g.a = g.a + by, g.b = g.b + by;
+}
+
+const std::vector<Level> &levels() {
+  static const std::vector<Level> all = [] {
+    std::vector<Level> l = {
+#include "levels.inc"
+    };
+    for (Level &x : l) centre(x);
+    return l;
+  }();
   return all;
 }
 
