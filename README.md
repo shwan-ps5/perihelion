@@ -29,8 +29,8 @@ shwan-ps5 is the tester, and asked the questions that led to the neutron stars, 
 Perihelion stands on other people's work, and would not exist without it:
 
 - [PS5VR](https://github.com/theghostonline1/PS5VR) by theghostonline1: how to talk to the PS VR2 headset and the Sense controllers
-- [ps5-opengl](https://github.com/blackbearreloaded/ps5-opengl): OpenGL on the PS5, and [Mesa](https://mesa3d.org) inside it
-- [ps5-native-app-boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate): building a native PS5 app
+- [ps5-opengl](https://github.com/darkxex/ps5-opengl): OpenGL on the PS5, and [Mesa](https://mesa3d.org) inside it
+- [ps5-native-app-boilerplate](https://github.com/darkxex/ps5-native-app-boilerplate): building a native PS5 app
 - [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk): the toolchain
 - [SDL](https://libsdl.org): the desktop version
 - [DejaVu](https://dejavu-fonts.github.io): the font
