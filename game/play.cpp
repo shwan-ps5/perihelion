@@ -57,8 +57,30 @@ void Play::settle(const Hand hands[2]) {
   }
 }
 
+// whole: the way ends where it ends. else it is only the first part of one, and a star nearest to its last point may yet be reached: say nothing
+void Play::findGaps(const std::vector<V3> &way, uint32_t lit, bool whole, std::vector<Gap> &out) const {
+  out.clear();
+  for (size_t s = 0; s < level.stars.size(); s++) {
+    if (lit >> s & 1) continue;
+    Gap g{level.stars[s], {}, 0.35f};
+    bool end = false;
+    for (size_t i = 1; i < way.size(); i++) {
+      const V3 a = way[i - 1], d = way[i] - a;
+      const float l2 = dot(d, d);
+      if (l2 > 0.04f) continue;  // through a gate
+      const float u = l2 > 1e-10f ? std::clamp(dot(g.star - a, d) / l2, 0.0f, 1.0f) : 0;
+      const V3 p = a + d * u;
+      if (len(g.star - p) < g.d) g.d = len(g.star - p), g.way = p, end = i + 1 == way.size() && u >= 1;
+    }
+    if (g.d < 0.35f && (whole || !end)) out.push_back(g);
+  }
+}
+
 void Play::endTry() {
   if (path.size() > 10) {
+    uint32_t lit = 0;
+    for (size_t i = 0; i < litAt.size(); i++) lit |= (uint32_t)(litAt[i] >= 0) << i;
+    findGaps(path, lit, true, missGaps);
     ghosts.push_back(path);
     if (ghosts.size() > 3) ghosts.erase(ghosts.begin());
   }
@@ -91,7 +113,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
       const float power = len(v) / kMaxSpeed;
       const int t = (int)(power * 10);
       if (!throwing && t != tick) tick = t, say(Event::Tick, c, t, h.pos, power);
-      aim.clear();
+      aim.clear(), aimGaps.clear();
       const uint32_t touched = aimLit;
       aimLit = 0;
       if (!throwing && preview && len(v) > 0.25f) {
@@ -99,10 +121,11 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
         f.p = anchor, f.v = v, f.sky = sky;
         fly(level, bodies, f, &aim, 8, previewTime());
         aimLit = f.lit;
+        findGaps(aim, aimLit, f.state != Flight::Flying, aimGaps);
         if (__builtin_popcount(aimLit) > __builtin_popcount(touched)) say(Event::Aimed, c, __builtin_popcount(aimLit), h.pos);
       }
       if (let) {
-        holder = -1, aim.clear(), aimLit = 0;
+        holder = -1, aim.clear(), aimGaps.clear(), aimLit = 0;
         if (len(v) < 0.25f) say(Event::Cancel, c, 0, h.pos);
         else {
           if (!orrery) endTry(), comets.clear();

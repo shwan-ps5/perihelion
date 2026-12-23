@@ -50,9 +50,12 @@ class Play {
   std::vector<std::vector<V3>> ghosts;  // the paths of the last few tries
   std::vector<V3> path;                 // the whole path of the present try, then of the solution
   std::vector<V3> aim;                  // the preview
+  // depth is hard to judge, even with two eyes: where a way passes close by a star it misses, and how far off. drawn as a line between the two
+  struct Gap { V3 star, way; float d; };
+  std::vector<Gap> aimGaps, missGaps;   // of the path being aimed; of the last try
   uint32_t aimLit = 0;                  // stars the shown path touches, a bit each
-  // s of path shown. it grows with every miss after the second, so nobody is stuck: in the end the whole way is seen before letting go
-  float previewTime() const { return orrery ? 0.75f : std::fmin(4.0f, 0.75f + 0.4f * std::fmax(0.0f, throws - 2.0f)); }
+  // s of path shown. it grows with every miss, so nobody is stuck: in the end the whole way is seen before letting go
+  float previewTime() const { return orrery ? 0.75f : std::fmin(4.0f, 1.0f + 0.4f * throws); }
   std::vector<float> litAt;             // per star: s (clock) when it woke, < 0 asleep
   float clock = 0, solvedAt = -1;
   float sky = 0;                        // the sky's time, in physics steps: what the pulsars turn by
@@ -78,6 +81,7 @@ class Play {
   int tick = 0, hue = 0;
   bool busy = false;
   void endTry();
+  void findGaps(const std::vector<V3> &way, uint32_t lit, bool whole, std::vector<Gap> &out) const;
 };
 
 // step of a pentatonic scale for a comet crossing the Orrery's ring at p: low near the middle, high outside.

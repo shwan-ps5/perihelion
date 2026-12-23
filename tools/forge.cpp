@@ -220,15 +220,15 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
 int main(int argc, char **argv) {
   const double seconds = argc > 1 ? std::atof(argv[1]) : 6;
   const unsigned seed = argc > 2 ? std::atoi(argv[2]) : 1;
-  static const char *names[54] = {"The Lamp", "The Ladle", "The Kite", "The Heron", "The Sickle", "The Open Door",
-                                  "The Twins", "The Scales", "The Bridge", "The Knot", "The Moth", "The Two Sisters",
+  static const char *names[54] = {"The Lamp", "The Ladle", "The Kite", "The Sickle", "The Heron", "The Open Door",
+                                  "The Bridge", "The Twins", "The Scales", "The Knot", "The Moth", "The Two Sisters",
                                   "The Crook", "The Lost Lamb", "The Fold", "The Well", "The Drover", "The Long Way Home",
-                                  "The Hare", "The Shut Eye", "The Thorn", "The Fern", "The Ghost Ship", "The Quiet One",
-                                  "The Pendulum", "The Mill", "The Cuckoo", "The Waltz", "The Escapement", "The Last Tram",
+                                  "The Hare", "The Shut Eye", "The Fern", "The Ghost Ship", "The Thorn", "The Quiet One",
+                                  "The Pendulum", "The Mill", "The Cuckoo", "The Escapement", "The Waltz", "The Last Tram",
                                   "The Keyhole", "The Rabbit", "The Mirror", "The Needle", "The Ferryman", "The Far Door",
                                   "The Wick", "The Keeper", "The Foghorn", "The Metronome", "The Long Sweep", "The Storm Glass",
                                   "The Whirlpool", "The Skater", "The Drain", "The Eye", "The Long Fall", "The Last Step",
-                                  "The Ember", "The Bellows", "The Old King", "The Chrysalis", "The Long Goodbye", "Perihelion"};
+                                  "The Bellows", "The Old King", "The Ember", "The Long Goodbye", "The Chrysalis", "Perihelion"};
   std::vector<Level> best(54);
   std::vector<float> score(54, -1e9f);
   const int from = argc > 3 ? std::atoi(argv[3]) : 0, to = argc > 4 ? std::atoi(argv[4]) : 54;  // only these slots: keep the others
@@ -243,6 +243,7 @@ int main(int argc, char **argv) {
       w.pair = world == 4 && i >= 3, w.gas = world == 8 && i % 2 == 1;
       if (w.pair) w.forgive += 0.12f;
       if (world == 8) w.turn = 0.5f + 0.2f * i, w.forgive -= 0.08f;
+      w.find = 0.0035f;  // below this a sky is a wall, not a puzzle
       if (k == 5) w.find = 0.011f;  // the first world ends with a step, not a wall: 0.3 % took the first player 12 throws
       Rng r(seed * 1000 + k);
       long tried = 0;

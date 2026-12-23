@@ -212,7 +212,7 @@ std::string optionRow(int i) {
   return "BACK";
 }
 const char *optionHelp(int i) {
-  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "LESS: SMALLER MOVES OF THE HAND DO THE SAME.  LEAST: HALF THE WAY", "TAP: PRESS TO TAKE, PRESS AGAIN TO LET GO. NOTHING TO HOLD DOWN", "DOTS SHOW THE PATH WHILE YOU PULL, FURTHER AFTER EVERY MISS", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
+  static const char *h[kOptions] = {"SLING: PULL BACK AND LET GO.  THROW: A REAL THROW, MUCH HARDER", "LESS: SMALLER MOVES OF THE HAND DO THE SAME.  LEAST: HALF THE WAY", "TAP: PRESS TO TAKE, PRESS AGAIN TO LET GO. NOTHING TO HOLD DOWN", "DOTS SHOW THE PATH. LINES SHOW HOW FAR IT PASSES FROM A STAR", "THIN LINES WHERE YOUR LAST THREE COMETS WENT",
                                     "THE NET BELOW, BENT BY EVERY SUN", " ", " ", "TRY ANY SKY WITHOUT SOLVING THE ONES BEFORE", "ANY BUTTON ENDS IT", " "};
   return h[i];
 }
@@ -496,6 +496,7 @@ void compose(render::Scene &s) {
                                                            "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE", "ITS GAS IS SOFT. SOON AFTER YOU LET GO, IT BLOWS UP"};
         say = intro[w];
       } else if (levelNo == 27 && game.throws < 3) say = "TWO SUNS DANCE ROUND ONE EMPTY POINT";
+      if (!say && !demo && !throwing && preview && game.throws >= 1 && game.throws < 3) say = "THIN LINES SHOW HOW FAR YOU MISSED. CLOSE THE GAP";
       if (!say && !demo && !throwing && preview && game.throws >= 3 && game.throws < 6) say = "THE DOTS REACH FURTHER WITH EVERY TRY";
       if (!say && !demo && game.throws >= 12) say = "STUCK? PAUSE, AND SKIP TO THE NEXT";
       if (say) high(say, 2.17f, 0.062f, kGold);

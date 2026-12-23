@@ -711,6 +711,14 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     for (size_t i = 0; i < p.ghosts.size(); i++) thread(g, p.ghosts[i], 0.0028f, kIce * (0.10f + 0.07f * (i + 3 - p.ghosts.size())));
   if (p.solved()) thread(g, p.path, 0.004f, kGold * 0.5f);
 
+  // near misses: from the way to the star it passes, so the eye sees on which side, and how deep. warmer the closer
+  if (p.preview && !p.solved() && !p.orrery && (p.holder >= 0 || p.comets.empty()))
+    for (const play::Play::Gap &q : p.holder >= 0 ? p.aimGaps : p.missGaps) {
+      const float k = std::clamp(1 - (q.d - kStarReach) / (0.35f - kStarReach), 0.0f, 1.0f), live = p.holder >= 0 ? 1.0f : 0.6f;
+      const Rgb c = mix(kIce, kGold, k) * ((0.15f + 0.75f * k) * live);
+      g.beam(q.way, q.star, 0.0022f, 0.0022f, c, c), g.spot(q.way, 0.014f, c * 1.4f);
+    }
+
   // the cradle, and the sling drawn from it
   if (!p.orrery && !p.solved()) {
     const V3 at = p.level.cradle;

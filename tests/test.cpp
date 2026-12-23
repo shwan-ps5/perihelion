@@ -172,7 +172,8 @@ int main() {
     CHECK(p.bodies[0].pos.x <= 0.9f && p.bodies[0].pos.y <= 2.0f, "sun out of reach");
     for (float a : p.litAt) CHECK(a < 0, "star still lit");
     // help grows with the misses, until holding the known throw shows every star touched, on every level without moved suns
-    CHECK(p.previewTime() < 0.8f, "too much help at once");
+    CHECK(p.previewTime() < 1.5f, "too much help at once");
+    CHECK(play::Play().previewTime() <= 1.0f, "too much help at first");
     for (size_t i = 0; i < levels().size(); i++) {
       const Level &m = levels()[i];
       if (m.bodies[0].movable || m.bodies[0].kind == Body::Pulsar) continue;
@@ -184,6 +185,14 @@ int main() {
       g[1].pos = m.cradle - m.throwV * (1 / kPullGain), q.update(1 / 60.0f, g, v);
       CHECK(q.aimLit == (1u << m.stars.size()) - 1, "%zu %s: the shown path misses a star", i, m.name);
       CHECK(count(v, play::Event::Aimed) == 1, "%zu aimed events", i);
+      CHECK(q.aimGaps.empty(), "%zu: a gap to a star that is touched", i);
+      // a little off: every star is either touched or, when the way passes near, tied to it by the true shortest line
+      g[1].pos = g[1].pos + V3{0.02f, 0.015f, 0}, q.update(1 / 60.0f, g, v);
+      for (const play::Play::Gap &a : q.aimGaps) {
+        float d = 9;
+        for (V3 w : q.aim) d = std::min(d, len(w - a.star));
+        CHECK(std::fabs(len(a.star - a.way) - a.d) < 1e-4f && a.d <= d + 1e-4f && a.d > d - 0.03f && a.d > kStarReach - 0.012f, "%zu: gap %.3f, nearest point %.3f", i, a.d, d);
+      }
     }
   }
   // 6. the Orrery: suns made and dropped, a comet in orbit keeps singing, never more than the maximum
