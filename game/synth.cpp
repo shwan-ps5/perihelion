@@ -27,9 +27,9 @@ uint32_t seed = 1;
 float noise() { seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5; return (int32_t)seed / 2147483648.0f; }
 
 // roots a fourth or a fifth apart, one for each world; chords as steps above the root in semitones
-const float kRoot[6] = {146.83f, 130.81f, 174.61f, 123.47f, 164.81f, 146.83f};
+const float kRoot[8] = {146.83f, 130.81f, 174.61f, 123.47f, 164.81f, 146.83f, 110.00f, 98.00f};
 const int kPenta[2][5] = {{0, 2, 4, 7, 9}, {0, 3, 5, 7, 10}};
-const bool kMinor[6] = {false, false, false, true, true, false};
+const bool kMinor[8] = {false, false, false, true, true, false, true, true};
 const int kChords[2][4][4] = {{{0, 7, 16, 23}, {-3, 9, 12, 19}, {5, 9, 12, 21}, {-5, 7, 14, 21}}, {{0, 7, 15, 22}, {-4, 8, 12, 19}, {3, 10, 15, 19}, {-2, 10, 14, 17}}};
 
 // Schroeder reverb, long and soft: eight combs a side in parallel, two all-passes after
@@ -61,7 +61,7 @@ float humP = 0, humF = 220, humG = 0, humX = 0, humLfo = 0;
 
 float note(int w, int step) {
   const int o = step / 5, s = step % 5;
-  return kRoot[w % 6] * 2 * std::pow(2.0f, o + kPenta[kMinor[w % 6]][s] / 12.0f);
+  return kRoot[w % 8] * 2 * std::pow(2.0f, o + kPenta[kMinor[w % 8]][s] / 12.0f);
 }
 void play(Sound s, float hz, float gain, float pan, float delay) {
   const unsigned h = head.load(std::memory_order_relaxed);
@@ -87,7 +87,7 @@ void fill(float *out, int frames) {
     v->l = std::cos(a), v->r = std::sin(a);
   }
   const float dt = 1.0f / kRate, music = musicVol, fx = fxVol;
-  const int w = world % 6;
+  const int w = world % 8;
   const float hz = humHz, hg = humGain * fx, hp = humPan;
   for (int i = 0; i < frames; i++) {
     float dl = 0, dr = 0, wl = 0, wr = 0;  // dry, and sent to the reverb
@@ -128,6 +128,11 @@ void fill(float *out, int frames) {
           v.p += v.hz * dt;
           y = std::sin(kTau * v.p) * std::exp(-60 * t) * 0.2f, wet = 0.2f;
           if (t > 0.12f) v.on = false;
+          break;
+        case Beat:  // a pulsar's: a soft drum with a click on top
+          v.p += v.hz * (1 + 1.4f * std::exp(-30 * t)) * dt;
+          y = std::sin(kTau * v.p) * std::exp(-9 * t) * 0.8f + std::sin(kTau * 1900 * t) * std::exp(-120 * t) * 0.10f, wet = 0.35f;
+          if (t > 0.6f) v.on = false;
           break;
         case Shimmer:
           v.p += v.hz * dt, v.q += v.hz * 1.004f * dt;

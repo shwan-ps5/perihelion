@@ -155,6 +155,8 @@ void react(const std::vector<play::Event> &events) {
     case E::Lost: synth::play(synth::Whoosh, 180, 0.3f, panOf(e.pos)); break;
     case E::SunTaken: synth::play(synth::Pluck, synth::note(w, 0) / 2, 1, panOf(e.pos)), buzz(e.side, 0.45f); break;
     case E::SunDropped: synth::play(synth::Pluck, synth::note(w, 0) / 4, 1, panOf(e.pos)), buzz(e.side, 0.25f); break;
+    case E::Beat: synth::play(synth::Beat, 55, 0.55f, panOf(e.pos)); break;
+    case E::Swallowed: synth::play(synth::Thud, 34, 1.2f, panOf(e.pos)), synth::play(synth::Thud, 51, 0.7f, panOf(e.pos), 0.12f), synth::play(synth::Whoosh, 120, 0.8f, panOf(e.pos)); break;
     case E::SunGone: synth::play(synth::Thud, 48, 1, panOf(e.pos)); break;
     case E::Gate: synth::play(synth::Shimmer, synth::note(w, 9), 0.9f, panOf(e.pos)), synth::play(synth::Whoosh, 1500, 0.4f, panOf(e.pos)); break;
     case E::Note: synth::play(e.pos.y > orbit::kCentre.y ? synth::Bell : synth::Pluck, synth::note(w, e.index), 0.35f + 0.4f * e.power, panOf(e.pos)); break;
@@ -346,12 +348,12 @@ void compose(render::Scene &s) {
     const std::string rows[7] = {lit ? "CONTINUE" : "BEGIN", "CHOOSE A SKY", "THE ORRERY", "WATCH", "HOW TO PLAY", "OPTIONS", "CREDITS AND QUIT"};
     for (int i = 0; i < 7; i++) text(rows[i], 1.42f - 0.125f * i, i == sel ? 0.115f : 0.095f, i == sel ? kGold : kSoft);
     static const char *help[7] = {"", "", "FREE PLAY: MAKE SUNS, THROW COMETS, AND LISTEN", "THE SKIES SOLVE THEMSELVES", "", "", ""};
-    text(sel == 0 && lit ? std::to_string(lit) + " OF 36 SKIES LIT" : help[sel], 0.50f, 0.06f, kDim);
+    text(sel == 0 && lit ? std::to_string(lit) + " OF " + std::to_string(kLevels) + " SKIES LIT" : help[sel], 0.50f, 0.06f, kDim);
   } else if (screen == Screen::Levels) {
     const int w = levelNo / orbit::kPerWorld, i = levelNo % orbit::kPerWorld;
     text("CHOOSE A SKY", 2.42f, 0.17f, kWhite);
     for (int k = 0; k < orbit::kWorlds; k++) {
-      const float y = 1.98f - 0.17f * k;
+      const float y = 2.10f - 0.145f * k;
       const bool here = k == w, can = open(k);
       text(std::string(can ? "" : "- ") + orbit::kWorldNames[k] + (can ? "" : " -"), y, here ? 0.105f : 0.085f, here ? (can ? kGold : kDim) : can ? kSoft : kFaint, -0.62f);
       for (int j = 0; j < orbit::kPerWorld; j++) {
@@ -362,7 +364,7 @@ void compose(render::Scene &s) {
       }
     }
     if (open(w)) {
-      text(orbit::levels()[levelNo].name, 0.86f, 0.12f, kWhite);
+      text(orbit::levels()[levelNo].name, 0.88f, 0.12f, kWhite);
       const int b = best[levelNo].throws;
       text(b ? "LIT WITH " + std::to_string(b) + (b == 1 ? " THROW" : " THROWS") : "NOT LIT YET", 0.72f, 0.065f, kDim);
     } else text("LIGHT THREE SKIES OF THE WORLD BEFORE TO OPEN THIS ONE", 0.80f, 0.065f, kDim);
@@ -372,8 +374,8 @@ void compose(render::Scene &s) {
     static const char *title[3] = {"THE COMET", "THE SUNS", "THE ORRERY"};
     static const char *lines[3][6] = {
         {"REACH INTO THE BRASS CRADLE AND HOLD THE TRIGGER", "PULL BACK, LIKE A SLING. FURTHER IS FASTER", "LET GO, AND GRAVITY DOES THE REST", "", "WAKE EVERY STAR WITH A SINGLE COMET", "THERE IS NO CLOCK AND NO LIMIT TO THE TRIES"},
-        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP NEAR IT AND CARRY IT", "", "DARK STARS PUSH COMETS AWAY", "PAIRED HOOPS OF LIGHT ARE DOORS TO EACH OTHER"},
-        {"FREE PLAY, WITH NOTHING TO SOLVE", "TRIGGER ANYWHERE: A NEW COMET", "GRIP ANYWHERE: A NEW SUN, FOUR AT MOST", "DROP A SUN THROUGH THE NET TO REMOVE IT", "", "COMETS THAT CROSS THE GREEN RING SING"}};
+        {"EVERY SUN PULLS, AND BIG ONES PULL HARDER", "A SUN IN A BRASS HOOP CAN BE MOVED:", "HOLD THE GRIP NEAR IT AND CARRY IT", "", "DARK STARS PUSH. PAIRED HOOPS OF LIGHT ARE DOORS", "A PULSAR'S BEAM PUSHES. A BLACK HOLE LETS NOTHING GO"},
+        {"FREE PLAY, WITH NOTHING TO SOLVE", "TRIGGER ANYWHERE: A NEW COMET", "GRIP ANYWHERE: A SUN, THEN A PULSAR, THEN A BLACK HOLE", "DROP A SUN THROUGH THE NET TO REMOVE IT", "", "COMETS THAT CROSS THE GREEN RING SING"}};
     text(title[pageNo], 2.36f, 0.17f, kWhite);
     for (int i = 0; i < 6; i++) text(lines[pageNo][i], 2.02f - 0.15f * i, 0.082f, i == 4 && pageNo == 0 ? kGold : kSoft);
     text("R3 OR L3: CENTRE THE VIEW    OPTIONS OR TRIANGLE: PAUSE", 0.92f, 0.052f, kDim);
@@ -411,7 +413,8 @@ void compose(render::Scene &s) {
       else if (levelNo == 0) say = game.holder >= 0 ? (throwing ? "THROW IT!" : "PULL BACK, AIM WITH THE DOTS, LET GO") : game.throws ? "WAKE BOTH STARS WITH ONE COMET. TRY AGAIN!" : "PUT A POINTER IN THE BRASS CRADLE AND HOLD THE TRIGGER";
       else if (levelNo == 1 && game.throws < 3) say = "THE NET SHOWS WHERE SPACE IS BENT";
       else if (i == 0 && game.throws < 3) {
-        static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP NEAR THE HOOPED SUN AND CARRY IT", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER"};
+        static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP NEAR THE HOOPED SUN AND CARRY IT", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER",
+                                                           "THE BEAM PUSHES. LET GO ON THE RIGHT BEAT", "PASS IT CLOSE, BUT NOT TOO CLOSE"};
         say = intro[w];
       }
       if (say) text(say, 2.17f, 0.062f, kGold);
@@ -456,6 +459,10 @@ void orreryHands(float t) {
   hands[1].tracked = hands[0].tracked = true;
   hands[1].pos = n >= 9 ? V3{0.5f, 0.95f, -0.4f} : u < 0.2f ? from : from - way * (std::min(1.0f, (u - 0.2f) / 0.35f) * 0.165f), hands[1].trigger = u > 0.1f && u < 0.7f && n < 9;
   hands[0].pos = {-0.55f, 1.0f, -0.55f}, hands[0].grip = false;
+  // then the left hand makes a small sun, a pulsar and a black hole
+  const V3 put[3] = {{-0.62f, 1.75f, -0.95f}, {0.66f, 1.62f, -0.95f}, {-0.60f, 1.05f, -1.0f}};
+  const float g = (t - 12) / 2.2f;
+  if (g >= 0 && g < 3) hands[0].pos = put[(int)g], hands[0].grip = g - (int)g > 0.3f && g - (int)g < 0.7f;
   poseFromTip(0), poseFromTip(1);
 }
 // a film of the game with its sound, made offline: title, some solved skies, the Orrery
@@ -469,11 +476,11 @@ int film(const char *out) {
   std::vector<unsigned char> px((size_t)w * h * 3);
   std::vector<float> snd(1600);
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  const int show[] = {-1, 4, 10, 16, 23, 28, 35, -2};
+  const int show[] = {-1, 4, 16, 23, 28, 35, 37, 41, 43, 47, -2};
   for (int part : show) {
     float seconds = 4.5f;
     if (part == -1) go(Screen::Title);
-    else if (part == -2) demo = false, game.startOrrery(), apply(), synth::mood(0), go(Screen::Playing), seconds = 17;
+    else if (part == -2) demo = false, game.startOrrery(), apply(), synth::mood(0), go(Screen::Playing), seconds = 24;
     else demo = true, startLevel(part), seconds = play::Bot(game.level).launchTime() + 4.6f;
     for (float t = 0; t < seconds; t += 1 / 60.0f) {
       if (part == -2) orreryHands(t);

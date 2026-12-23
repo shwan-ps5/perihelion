@@ -72,7 +72,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
       aim.clear();
       if (!throwing && preview && len(v) > 0.25f) {
         Flight f;
-        f.p = anchor, f.v = v;
+        f.p = anchor, f.v = v, f.sky = sky;
         Level bare = level;
         bare.stars.clear();
         fly(bare, bodies, f, &aim, 8, 0.75f);
@@ -84,7 +84,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
           if (!orrery) endTry(), comets.clear();
           if ((int)comets.size() >= kMaxComets) comets.erase(comets.begin());
           Comet k;
-          k.f.p = throwing ? h.pos : anchor, k.f.v = v, k.hue = 0.13f * hue++;
+          k.f.p = throwing ? h.pos : anchor, k.f.v = v, k.f.sky = sky, k.hue = 0.13f * hue++;
           comets.push_back(k);
           throws++;
           say(Event::Launch, c, 0, k.f.p, power);
@@ -99,7 +99,12 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
         if (bodies[i].movable && i != sunIn[1 - c] && len(bodies[i].pos - h.pos) < d) d = len(bodies[i].pos - h.pos), best = i;
       if (best < 0 && orrery && (int)bodies.size() < kMaxSuns) {
         Body b;
+        // what the sky has least of: a small sun, then a pulsar, then a black hole
+        bool have[3] = {false, false, false};
+        for (const Body &x : bodies) have[x.kind] = have[x.kind] || x.kind != Body::Plain || x.mass < 1;
         b.pos = b.sol = h.pos, b.mass = 0.7f, b.movable = true;
+        if (have[0] && !have[1]) b.kind = Body::Pulsar, b.mass = 1.1f, b.orbitW = 1.5707963f;
+        else if (have[0] && !have[2]) b.kind = Body::Hole, b.mass = 1.8f;
         bodies.push_back(b), best = (int)bodies.size() - 1;
       }
       if (best >= 0) {
@@ -133,6 +138,9 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
   trailAcc += dt;
   while (acc >= kDt) {
     acc -= kDt;
+    for (const Body &b : bodies)
+      if (b.kind == Body::Pulsar && std::floor(sky * std::fabs(b.orbitW) / 3.14159265f) != std::floor((sky + kDt) * std::fabs(b.orbitW) / 3.14159265f)) say(Event::Beat, -1, 0, b.pos);
+    sky += kDt;
     for (Comet &k : comets) {
       if (k.f.state != Flight::Flying) continue;
       const V3 before = k.f.p;
@@ -147,7 +155,9 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
         if (lit == (int)litAt.size()) solvedAt = clock, say(Event::Solved, -1, throws, k.f.p);
       }
       if (k.f.state != Flight::Flying) {
-        say(k.f.state == Flight::Burnt ? Event::Burnt : Event::Lost, -1, 0, k.f.p);
+        bool hole = false;
+        for (const Body &b : bodies) hole |= b.kind == Body::Hole && len(k.f.p - b.pos) < bodyRadius(b) + 0.03f;
+        say(k.f.state != Flight::Burnt ? Event::Lost : hole ? Event::Swallowed : Event::Burnt, -1, 0, k.f.p);
         if (!orrery) endTry();
       }
     }
@@ -169,7 +179,14 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
 float Bot::launchTime() const {
   float t = 0.3f;
   for (const Body &b : level.bodies) t += b.movable ? 1.6f : 0;
-  return t + 1.6f;
+  t += 1.6f;
+  // a pulsar: hold on until its beams are where they were for the known throw, a whole number of beats after the start
+  for (const Body &b : level.bodies)
+    if (b.kind == Body::Pulsar) {
+      const float beat = 3.14159265f / std::fabs(b.orbitW) / kSlow;
+      t = std::ceil(t / beat) * beat;
+    }
+  return t;
 }
 
 void Bot::hands(float t, Hand out[2]) const {
@@ -191,9 +208,9 @@ void Bot::hands(float t, Hand out[2]) const {
   }
   out[0].pos = mix(from, rest[0], (t - at) / 0.5f);
   const V3 back = level.cradle - level.throwV * (1 / kPullGain);
-  const float u = t - at;
-  out[1].pos = u < 0.5f ? mix(rest[1], level.cradle, u / 0.45f) : u < 1.8f ? mix(level.cradle, back, (u - 0.6f) / 0.7f) : mix(back, rest[1], (u - 1.8f) / 0.6f);
-  out[1].trigger = u > 0.5f && u < 1.6f;
+  const float u = t - at, go = launchTime() - at;
+  out[1].pos = u < 0.5f ? mix(rest[1], level.cradle, u / 0.45f) : u < go + 0.2f ? mix(level.cradle, back, (u - 0.6f) / 0.7f) : mix(back, rest[1], (u - go - 0.2f) / 0.6f);
+  out[1].trigger = u > 0.5f && u < go;
 }
 
 }  // namespace play

@@ -7,9 +7,9 @@ Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI rea
 
 ## commands
 - `make play` desktop: mouse = right hand (left button trigger, right button grip), Q/E away/nearer. `./build/perihelion [--start N|title|levels|options|help|credits|pause|orrery]
-  [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..35) played by the Bot.
-- `make test`: physics, all 36 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
-- levels: `make forge && ./build/forge 8 [seed] > core/levels.inc && make test` (~50 s). art: `bash tools/art.sh`.
+  [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..47) played by the Bot.
+- `make test`: physics, all 48 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
+- levels: `make forge && ./build/forge SECONDS [seed] [first slot] > file`, then put it in core/levels.inc and `make test`. first slot keeps the levels before it (36-47 came from `25 4 36`). art: `bash tools/art.sh`.
 - console: `bash ps5/build.sh` (dev, logs to this PC over UDP 9023: not for sharing), `bash ps5/release.sh` (shareable zip, no network code).
 - ! never copy to a console, push or publish without the user's explicit go, each time. FTP target when told: `/mnt/usb0/PPSA99985/`, game closed.
 
@@ -25,6 +25,13 @@ Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI rea
 kGravity .35, kSlow .6 (comets run at 0.6 real time), kPullGain 6 /s, kMaxSpeed 2.2 m/s, kStarReach .075 m, kGrabCradle .17, kGrabSun .16, preview .75 s.
 levels are centred in x and y when loaded (centre() in orbit.cpp), so levels.inc holds them where the forge made them.
 changing the first, kMaxSpeed or kStarReach => forge new levels. A hand's error is modelled as 2.3 deg and 4 % (forge shaky(), test 3): UNVERIFIED on hardware.
+
+## pulsars and black holes (Body::Kind)
+Pulsar: 2 cm, a sun's pull, two opposite beams turning in the xy plane by the SKY's time (Play::sky, Flight::sky), which never waits: when to let go matters. The known
+solution leaves at a whole number of beats (half turns); the forge rejects levels where a quarter, half or three-quarter beat late also works, or where a beamless one does.
+Hole: swallows (Event::Swallowed); levels need a pass within 0.20 m. drawHoles traces light in 64 steps on a ball of 5.6 radii at the far plane: covers sky only.
+! the ray march is the dearest shader in the game when a face is close to a hole: watch the frame rate in world 8 on the console first.
+Orrery grip makes: small sun, pulsar, hole (whichever is missing), then small suns.
 
 ## rendering rules
 order: solid -> baked sky at the far plane -> stars -> net -> one additive batch -> text. GL on the console does not clip at the eye plane: short pieces, drop near ones.

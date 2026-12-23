@@ -1,5 +1,5 @@
 // Invents the puzzles: random skies, one random throw through each, stars hung along its path. Keeps, per slot, the candidate that best fits
-// the difficulty wanted. Prints core/levels.inc. usage: forge [seconds per slot] [seed]
+// the difficulty wanted. Prints core/levels.inc. usage: forge [seconds per slot] [seed] [first slot]
 // A slot's level must: be solved by the known throw; still be solved by `forgive` of slightly wrong throws (a hand's error: 2.3 deg, 4 %);
 // not be solved by a straight line, nor without the thing its world is about, nor (movable suns) with the suns left where they start.
 #include <atomic>
@@ -19,9 +19,9 @@ static float gauss(Rng &r, float s) { return std::normal_distribution<float>(0, 
 static V3 dir(Rng &r) { return unit({gauss(r, 1), gauss(r, 1), gauss(r, 1)}); }
 static bool inside(V3 p) { return std::fabs(p.x) < 0.85f && p.y > 0.85f && p.y < 1.95f && p.z > -1.5f && p.z < -0.42f; }
 
-static bool solves(const Level &l, const std::vector<Body> &b, V3 v) {
+static bool solves(const Level &l, const std::vector<Body> &b, V3 v, float sky = 0) {
   Flight f;
-  f.p = l.cradle, f.v = v;
+  f.p = l.cradle, f.v = v, f.sky = sky;
   return fly(l, b, f);
 }
 static V3 shaky(Rng &r, V3 v) {
@@ -62,6 +62,15 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     if (len(g.a - g.b) < 0.55f) return false;
     l.gates.push_back(g);
   }
+  if (world == 6) {
+    Body &p = l.bodies[add(uni(r, 0.8f, 1.3f))];
+    p.kind = Body::Pulsar, p.orbitW = uni(r, 1.3f, 2.1f) * (r() & 1 ? 1 : -1), p.phase = uni(r, 0, 3.14159f);
+    if (w.stars > 3) add(uni(r, 0.5f, 1.0f));
+  }
+  if (world == 7) {
+    l.bodies[add(uni(r, 1.7f, 2.4f))].kind = Body::Hole;
+    if (w.stars > 3) add(uni(r, 0.5f, 1.1f));
+  }
   std::vector<Body> bodies = solvedBodies(l);
   // nothing in anything else's way, whichever place a sun is in
   std::vector<std::pair<V3, float>> things = {{l.cradle, 0.1f}};
@@ -96,6 +105,11 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     at.push_back(length), bent.push_back(turn);
   }
   if (world == 5 && !jumps) return false;
+  if (world == 7) {  // the point of a hole is to pass it close
+    float close = 9;
+    for (size_t i = 0; i < n; i++) close = std::min(close, len(path[i] - bodies[0].pos));
+    if (close > 0.20f) return false;
+  }
   if (turn < w.turn) return false;
   // use just as much of the path as gives the bend wanted, so the early levels stay short
   size_t end = 0;
@@ -113,7 +127,7 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     for (size_t j = 0; j < i; j++)
       if (len(l.stars[i] - l.stars[j]) < 0.2f) return false;
     for (const Body &b : l.bodies)
-      if (len(l.stars[i] - b.pos) < sunRadius(b.mass) + b.orbitR + 0.075f || len(l.stars[i] - b.sol) < sunRadius(b.mass) + b.orbitR + 0.075f) return false;
+      if (len(l.stars[i] - b.pos) < bodyRadius(b) + b.orbitR + 0.075f || len(l.stars[i] - b.sol) < bodyRadius(b) + b.orbitR + 0.075f) return false;
     for (const Gate &g : l.gates)
       if (len(l.stars[i] - g.a) < 0.17f || len(l.stars[i] - g.b) < 0.17f) return false;
   }
@@ -130,9 +144,9 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
   l.stars = order;
   int ok = 0;
   const int tries = 160;
-  for (int i = 0; i < 24; i++) ok += solves(l, bodies, shaky(r, l.throwV));
+  for (int i = 0; i < 24; i++) ok += solves(l, bodies, shaky(r, l.throwV), world == 6 ? gauss(r, 0.05f) : 0);
   if (std::fabs(ok / 24.0f - w.forgive) > 0.3f) return false;
-  for (int i = 24; i < tries; i++) ok += solves(l, bodies, shaky(r, l.throwV));
+  for (int i = 24; i < tries; i++) ok += solves(l, bodies, shaky(r, l.throwV), world == 6 ? gauss(r, 0.05f) : 0);
   const float forgive = (float)ok / tries;
   // is the idea of the world needed?
   auto anyone = [&](const std::vector<Body> &b, const Level &x, int n) {
@@ -146,6 +160,14 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
     if (anyone(less, l, 400)) return false;
   }
   if (world == 2 && anyone(l.bodies, l, 900)) return false;
+  if (world == 6) {  // the beam must do some of the work
+    const float beat = 3.14159265f / std::fabs(bodies[0].orbitW);
+    for (float late : {0.25f, 0.5f, 0.75f})  // and the moment must matter
+      if (solves(l, bodies, l.throwV, beat * late)) return false;
+    std::vector<Body> dull = bodies;
+    dull[0].kind = Body::Plain, dull[0].mass = bodies[0].mass;
+    if (anyone(dull, l, 500) || solves(l, dull, l.throwV)) return false;
+  }
   if (world == 5) {
     Level shut = l;
     shut.gates.clear();
@@ -161,17 +183,20 @@ static bool candidate(Rng &r, int world, const Want &w, Level &l, float &score) 
 int main(int argc, char **argv) {
   const double seconds = argc > 1 ? std::atof(argv[1]) : 6;
   const unsigned seed = argc > 2 ? std::atoi(argv[2]) : 1;
-  static const char *names[36] = {"The Lamp", "The Ladle", "The Heron", "The Kite", "The Sickle", "The Open Door",
+  static const char *names[48] = {"The Lamp", "The Ladle", "The Heron", "The Kite", "The Sickle", "The Open Door",
                                   "The Twins", "The Scales", "The Bridge", "The Knot", "The Moth", "The Two Sisters",
                                   "The Crook", "The Lost Lamb", "The Fold", "The Well", "The Drover", "The Long Way Home",
                                   "The Hare", "The Shut Eye", "The Thorn", "The Fern", "The Ghost Ship", "The Quiet One",
                                   "The Pendulum", "The Mill", "The Cuckoo", "The Waltz", "The Escapement", "The Last Tram",
-                                  "The Keyhole", "The Rabbit", "The Mirror", "The Needle", "The Ferryman", "Perihelion"};
-  std::vector<Level> best(36);
-  std::vector<float> score(36, -1e9f);
-  std::atomic<int> next{0};
+                                  "The Keyhole", "The Rabbit", "The Mirror", "The Needle", "The Ferryman", "The Far Door",
+                                  "The Wick", "The Keeper", "The Foghorn", "The Metronome", "The Long Sweep", "The Storm Glass",
+                                  "The Whirlpool", "The Skater", "The Drain", "The Eye", "The Long Fall", "Perihelion"};
+  std::vector<Level> best(48);
+  std::vector<float> score(48, -1e9f);
+  const int from = argc > 3 ? std::atoi(argv[3]) : 0;  // first slot: to add worlds and keep the ones there are
+  std::atomic<int> next{from};
   auto work = [&] {
-    for (int k; (k = next++) < 36;) {
+    for (int k; (k = next++) < 48;) {
       const int world = k / 6, i = k % 6;
       Want w;
       w.stars = world == 0 ? (i < 2 ? 2 : i < 5 ? 3 : 4) : 3 + (i > 1) + (i > 4);
@@ -195,11 +220,11 @@ int main(int argc, char **argv) {
   std::printf("// Generated by tools/forge.cpp. Do not edit: stars lie on the path of the known throw.\n");
   auto v = [](V3 p) { char b[96]; std::snprintf(b, sizeof b, "{%.5ff, %.5ff, %.5ff}", p.x, p.y, p.z); return std::string(b); };
   int missing = 0;
-  for (int k = 0; k < 36; k++) {
+  for (int k = from; k < 48; k++) {
     const Level &l = best[k];
     if (l.stars.empty()) { missing++; std::fprintf(stderr, "NOTHING for %d\n", k); }
     std::printf("{\"%s\", %s, %s,\n {", names[k], v(l.cradle).c_str(), v(l.throwV).c_str());
-    for (const Body &b : l.bodies) std::printf("{%s, %.4ff, %s, %s, %.4ff, %.4ff, %.4ff}, ", v(b.pos).c_str(), b.mass, b.movable ? "true" : "false", v(b.sol).c_str(), b.orbitR, b.orbitW, b.phase);
+    for (const Body &b : l.bodies) std::printf("{%s, %.4ff, %s, %s, %.4ff, %.4ff, %.4ff, Body::Kind(%d)}, ", v(b.pos).c_str(), b.mass, b.movable ? "true" : "false", v(b.sol).c_str(), b.orbitR, b.orbitW, b.phase, (int)b.kind);
     std::printf("},\n {");
     for (V3 s : l.stars) std::printf("%s, ", v(s).c_str());
     std::printf("},\n {");

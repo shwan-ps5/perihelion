@@ -56,6 +56,7 @@ int main() {
       const float v = len(l.throwV);
       Flight q; q.p = l.cradle;
       q.v = (unit(l.throwV) + V3{n(rng), n(rng), n(rng)} * 0.028f) * (v * (1 + 0.04f * n(rng)));
+      if (l.bodies[0].kind == Body::Pulsar) q.sky = 0.05f * n(rng);
       ok += fly(l, bodies, q);
     }
     CHECK(ok >= 75, "%zu %s: only %d%% of near misses work", i, l.name, ok / 3);
@@ -74,6 +75,15 @@ int main() {
       CHECK(p.solved() && p.throws == 1, "%zu %s: bot at %.0f Hz: solved %d, %d throws", i, l.name, 1 / dt, p.solved(), p.throws);
       CHECK(count(e, play::Event::Star) == (int)l.stars.size() && count(e, play::Event::Solved) == 1, "%zu events", i);
     }
+  }
+  // a comet let go on another beat of the pulsar flies the same; off the beat it does not
+  for (size_t i = 36; i < 42; i++) {
+    const Level &l = levels()[i];
+    const float beat = 3.14159265f / std::fabs(l.bodies[0].orbitW);
+    Flight a; a.p = l.cradle, a.v = l.throwV, a.sky = 5 * beat;
+    CHECK(fly(l, l.bodies, a), "%zu %s: fails five beats later", i, l.name);
+    Flight b; b.p = l.cradle, b.v = l.throwV, b.sky = beat / 2;
+    CHECK(!fly(l, l.bodies, b), "%zu %s: timing does not matter", i, l.name);
   }
   // 5. hands: nothing far from the cradle, a tiny pull cancels, a miss puts the stars back to sleep, suns lock
   {

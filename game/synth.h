@@ -6,7 +6,7 @@
 
 namespace synth {
 constexpr int kRate = 48000;
-enum Sound { Bell, Pluck, Whoosh, Thud, Tick, Shimmer };
+enum Sound { Bell, Pluck, Whoosh, Thud, Tick, Shimmer, Beat };
 // hz: pitch (Whoosh, Thud: centre). pan -1..1. delay s.
 void play(Sound s, float hz, float gain, float pan, float delay = 0);
 void hum(float hz, float gain, float pan);  // the comet's own note; follows smoothly

@@ -32,6 +32,9 @@ struct Body {
   bool movable = false;
   V3 sol;            // where the known solution has it (= pos unless movable)
   float orbitR = 0, orbitW = 0, phase = 0;  // circles in the xy plane once a comet flies; still until then
+  enum Kind { Plain, Pulsar, Hole } kind = Plain;
+  // Pulsar: a marble with a sun's pull. two opposite beams turn in the xy plane at orbitW rad/s (orbitR 0) from `phase`, by the sky's own time:
+  // they never wait, so WHEN a comet is let go matters. a beam pushes what it touches outward. Hole: swallows; its pull is the strongest.
 };
 struct Gate {
   V3 a, b;  // fly into one, leave the other with the same velocity
@@ -45,17 +48,20 @@ struct Level {
   std::vector<V3> stars;   // in the order the known solution wakes them (= melody order)
   std::vector<Gate> gates;
 };
-constexpr int kWorlds = 6, kPerWorld = 6;
+constexpr int kWorlds = 8, kPerWorld = 6;
 const std::vector<Level> &levels();  // kWorlds * kPerWorld, from levels.inc (tools/forge.cpp)
 extern const char *const kWorldNames[kWorlds];
 
-inline float sunRadius(float mass) { return 0.052f * std::cbrt(std::fabs(mass)); }
+inline float bodyRadius(const Body &b) { return b.kind == Body::Pulsar ? 0.020f : b.kind == Body::Hole ? 0.048f : 0.052f * std::cbrt(std::fabs(b.mass)); }
+constexpr float kBeamLength = 0.75f, kBeamWidth = 0.085f, kBeamPush = 7.0f;  // m, m, m/s^2
+inline V3 beamDir(const Body &b, float sky) { return {std::cos(b.phase + b.orbitW * sky), std::sin(b.phase + b.orbitW * sky), 0}; }
 V3 bodyAt(const Body &b, float t);  // t = s since launch
 
 struct Flight {
   enum State { Flying, Burnt, Lost, Spent } state = Flying;
   V3 p, v;
   float t = 0;
+  float sky = 0;       // the sky's time at the launch (pulsars). the known solutions leave at 0, or any whole number of beats after
   uint32_t lit = 0;    // bit per star
   int lastStar = -1;   // set by the step that woke one, else -1
   bool jumped = false; // set by the step that went through a gate

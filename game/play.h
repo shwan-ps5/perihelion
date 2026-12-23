@@ -14,7 +14,7 @@ struct Hand {
   bool trigger = false, grip = false, tracked = false;
 };
 struct Event {
-  enum Kind { Take, Tick, Launch, Cancel, Star, Burnt, Lost, Solved, SunTaken, SunDropped, SunGone, Gate, Note } kind;
+  enum Kind { Take, Tick, Launch, Cancel, Star, Burnt, Lost, Solved, SunTaken, SunDropped, SunGone, Gate, Note, Beat, Swallowed } kind;
   int side = -1;    // hand, or -1
   int index = 0;    // Star: how many are lit now (1..). Note: step of the scale. Tick: 0..10 how far the pull is
   V3 pos;
@@ -49,6 +49,7 @@ class Play {
   std::vector<V3> aim;                  // the preview
   std::vector<float> litAt;             // per star: s (clock) when it woke, < 0 asleep
   float clock = 0, solvedAt = -1;
+  float sky = 0;                        // the sky's time, in physics steps: what the pulsars turn by
   int throws = 0;
   bool orrery = false;
   int holder = -1;                      // hand holding a comet

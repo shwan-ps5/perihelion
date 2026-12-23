@@ -46,7 +46,8 @@ struct SkyTint { Rgb a, b, c; };  // the deep, the cloud, the bright edge
 const SkyTint kSky[kWorlds] = {
     {{0.004f, 0.008f, 0.022f}, {0.030f, 0.085f, 0.200f}, {0.32f, 0.20f, 0.10f}},  {{0.008f, 0.005f, 0.020f}, {0.150f, 0.035f, 0.120f}, {0.10f, 0.22f, 0.40f}},
     {{0.003f, 0.010f, 0.014f}, {0.015f, 0.120f, 0.110f}, {0.34f, 0.28f, 0.08f}},  {{0.007f, 0.003f, 0.018f}, {0.085f, 0.030f, 0.200f}, {0.36f, 0.08f, 0.20f}},
-    {{0.010f, 0.006f, 0.004f}, {0.170f, 0.070f, 0.025f}, {0.08f, 0.22f, 0.30f}},  {{0.002f, 0.006f, 0.016f}, {0.020f, 0.060f, 0.190f}, {0.16f, 0.36f, 0.32f}}};
+    {{0.010f, 0.006f, 0.004f}, {0.170f, 0.070f, 0.025f}, {0.08f, 0.22f, 0.30f}},  {{0.002f, 0.006f, 0.016f}, {0.020f, 0.060f, 0.190f}, {0.16f, 0.36f, 0.32f}},
+    {{0.003f, 0.009f, 0.020f}, {0.020f, 0.110f, 0.160f}, {0.30f, 0.34f, 0.40f}},  {{0.012f, 0.004f, 0.006f}, {0.190f, 0.045f, 0.030f}, {0.42f, 0.26f, 0.10f}}};
 
 const char *kMeshVs = R"(#version 460 core
 layout(location = 0) in vec3 pos;
@@ -172,6 +173,67 @@ void main() {
   o = vec4(c, 1.0);
 })";
 
+// a black hole: light's own path is followed step by step through its pull, so the nebula and the stars bend round it and the far side of the
+// disc of fire shows over its top. drawn on a ball round the hole, at the far plane: it only ever covers sky, never a comet or a star to wake.
+const char *kHoleVs = R"(#version 460 core
+layout(location = 0) in vec3 pos;
+uniform mat4 vp;
+uniform vec4 hole;  // xyz, radius of the ball
+out vec3 w;
+void main() { w = hole.xyz + pos * hole.w; vec4 p = vp * vec4(w, 1.0); gl_Position = p.w > 0.0 ? p.xyww : p; })";
+const char *kHoleFs = R"(#version 460 core
+in vec3 w;
+uniform vec4 hole;
+uniform vec3 eye;
+uniform float t, rs;
+uniform sampler2D map;
+out vec4 o;
+float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+vec3 sky(vec3 d) {
+  vec3 g = d * 70.0, cell = floor(g);
+  float h = hash(cell), k = h > 0.965 ? max(0.0, 1.0 - 3.2 * length(fract(g) - 0.5)) : 0.0;
+  d /= abs(d.x) + abs(d.y) + abs(d.z);
+  vec2 u = d.z <= 0.0 ? d.xy : (1.0 - abs(d.yx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0);
+  return texture(map, u * 0.4995 + 0.5).rgb + vec3(0.8, 0.9, 1.0) * k * k;
+}
+void main() {
+  vec3 dir = normalize(w - eye), c = eye - hole.xyz;
+  float b = dot(c, dir), d2 = dot(c, c) - b * b, R = hole.w;
+  float half_ = sqrt(max(R * R - d2, 0.0)), start = max(-b - half_, 0.0);
+  vec3 p = (c + dir * start) / rs, v = dir;  // in radii of the hole
+  float h2 = dot(cross(p, v), cross(p, v)), edge = smoothstep(0.62, 1.0, sqrt(d2) / R), far = R / rs;
+  vec3 up = normalize(vec3(0.25, 1.0, 0.32));  // the disc's axis
+  vec3 fire = vec3(0.0);
+  float through = 1.0;
+  bool gone = false;
+  float side = dot(p, up);
+  for (int i = 0; i < 64; i++) {
+    float r = length(p);
+    if (r < 1.0) { gone = true; break; }
+    if (r > far * 1.02 && dot(p, v) > 0.0) break;
+    float ds = clamp(0.16 * r, 0.06, 0.6);
+    v += -1.5 * h2 * p / (r * r * r * r * r) * ds * (1.0 - edge);
+    vec3 q = p + v * ds;
+    float s = dot(q, up);
+    if (s * side < 0.0) {
+      vec3 x = mix(p, q, side / (side - s));
+      float a = length(x);
+      if (a > 1.5 && a < 4.2) {
+        vec3 e1 = normalize(cross(up, vec3(0.0, 0.0, 1.0))), e2 = cross(up, e1);
+        float ang = atan(dot(x, e2), dot(x, e1)), turn = ang + t * 2.2 / (a * sqrt(a)) * 2.0;
+        float band = 0.55 + 0.25 * sin(a * 9.0 + 1.3 * sin(turn * 3.0)) + 0.20 * sin(turn * 5.0 + a * 4.0);
+        float dens = smoothstep(1.5, 1.8, a) * (1.0 - smoothstep(2.4, 4.2, a)) * band;
+        float toward = 1.0 + 0.55 * dot(normalize(cross(up, x)), -dir);  // the side that comes at us is brighter
+        fire += through * mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.86, 0.62), smoothstep(3.4, 1.6, a)) * dens * 2.0 * toward * toward * toward;
+        through *= 1.0 - 0.75 * dens;
+      }
+    }
+    side = s, p = q;
+  }
+  vec3 back = gone ? vec3(0.0) : sky(normalize(mix(normalize(v), dir, edge)));
+  o = vec4(back * through + fire, 1.0);
+})";
+
 // far stars: a small quad for each, always as far as the sky
 const char *kStarVs = R"(#version 460 core
 layout(location = 0) in vec3 pos;
@@ -179,6 +241,7 @@ layout(location = 1) in vec3 col;
 uniform mat4 vp;
 uniform vec3 eye;
 uniform float t;
+uniform vec4 lens;  // direction of a black hole and the cosine of its ball's edge: the hole draws the stars there itself
 out vec2 uv;
 out vec3 c;
 void main() {
@@ -186,7 +249,7 @@ void main() {
   uv = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
   vec3 r = normalize(cross(vec3(0.03, 1.0, 0.02), pos)), u = cross(pos, r);
   float size = 0.0017 + 0.0024 * max(col.r, col.b), tw = 0.82 + 0.18 * sin(t * (1.0 + 2.0 * fract(col.g * 37.0)) + pos.x * 90.0);
-  c = col * tw;
+  c = dot(pos, lens.xyz) > lens.w ? vec3(0.0) : col * tw;
   gl_Position = vp * vec4(eye + (pos + (r * uv.x + u * uv.y) * size) * 90.0, 1.0);
 })";
 const char *kStarFs = R"(#version 460 core
@@ -244,7 +307,7 @@ out vec4 o;
 void main() { o = vec4(c, texture(atlas, uv).r); })";
 
 struct Mesh { unsigned vao = 0; int verts = 0; };
-unsigned meshProg, skyProg, bakeProg, starProg, netProg, glowProg, textProg, skyTex, skyFbo, atlas, emptyVao, glowVao, glowVbo;
+unsigned holeProg, meshProg, skyProg, bakeProg, starProg, netProg, glowProg, textProg, skyTex, skyFbo, atlas, emptyVao, glowVao, glowVbo;
 constexpr size_t kGlowBytes = 6 << 20;
 constexpr int kSkySize = 1536;
 Mesh ball, ring, thinRing, crystal, deck, rod, stars, net;
@@ -287,7 +350,10 @@ void makeMeshes() {
     }
     t = n;
   }
-  for (const Tri &q : t) put(v, q.a, q.a), put(v, q.b, q.b), put(v, q.c, q.c);
+  for (Tri q : t) {
+    if (dot(cross(q.b - q.a, q.c - q.a), q.a) < 0) std::swap(q.b, q.c);  // all wound outward: drawHoles culls
+    put(v, q.a, q.a), put(v, q.b, q.b), put(v, q.c, q.c);
+  }
   ball = upload(v, 6, {3, 3}), v.clear();
   // crystal: a tall octahedron, flat faces
   for (Tri q : octa) {
@@ -495,11 +561,33 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
   for (size_t i = 0; i < p.bodies.size(); i++) {
     const Body &b = p.bodies[i];
     const V3 at = bodyAt(b, when);
-    const float r = sunRadius(b.mass);
-    const Rgb c = sunColour(b.mass);
+    const float r = bodyRadius(b);
+    const Rgb c = b.kind == Body::Pulsar ? Rgb{0.55f, 0.85f, 1.0f} : b.kind == Body::Hole ? Rgb{1.0f, 0.5f, 0.2f} : sunColour(b.mass);
     const Mat4 spin = move(at) * turn({0.2f, 1, 0.1f}, t * 0.15f + i);
-    m.mesh(ball, spin * scaled(r, r, r), b.mass > 0 ? 1 : 2, c, 1, 9.0f * i);
-    if (b.mass > 0) {
+    if (b.kind == Body::Hole) {
+      m.mesh(ball, spin * scaled(r * 0.98f, r * 0.98f, r * 0.98f), 5, {0, 0, 0});  // the rest is drawHoles
+    } else m.mesh(ball, spin * scaled(r, r, r), b.mass > 0 ? 1 : 2, c, b.kind == Body::Pulsar ? 1.5f : 1.0f, 9.0f * i);
+    if (b.kind == Body::Pulsar) {
+      // two beams, a lighthouse's: bright at the root, and motes that ride outward show which way it pushes
+      const V3 beam = beamDir(b, p.sky), x = {-beam.y, beam.x, 0};
+      for (float side : {-1.0f, 1.0f}) {
+        const V3 d = beam * side;
+        for (int k = 0; k < 8; k++) {
+          const float u = k / 8.0f, w = (k + 1) / 8.0f, wide = kBeamWidth * 0.95f;
+          const auto lit = [&](float q) { return 0.42f * (1 - q) * (1 - q) + 0.02f; };
+          g.beam(at + d * (kBeamLength * u), at + d * (kBeamLength * w), r + (wide - r) * std::min(1.0f, u * 3), r + (wide - r) * std::min(1.0f, w * 3), c * lit(u), c * lit(w));
+          g.beam(at + d * (kBeamLength * u), at + d * (kBeamLength * w), 0.010f, 0.010f, kWhite * lit(u), kWhite * lit(w));
+        }
+        for (int k = 0; k < 9; k++) {
+          const float u = std::fmod(k / 9.0f + t * 0.9f, 1.0f), off = std::sin(k * 2.4f) * 0.6f * kBeamWidth;
+          g.spot(at + d * (kBeamLength * u) + x * off + V3{0, 0, std::cos(k * 5.1f) * 0.5f * kBeamWidth}, 0.008f, c * (1.1f * (1 - u)));
+        }
+      }
+      // it beats: a flash each half turn
+      const float beat = 3.14159265f / std::max(0.1f, std::fabs(b.orbitW)), since = std::fmod(p.sky, beat) / play::kSlow, flash = std::exp(-since * 6);
+      g.spot(at, r * (5 + 5 * flash), c * (0.6f + 0.5f * flash)), g.spot(at, r * 2, kWhite * 0.6f), g.rays(at, r * (6 + 5 * flash), c * 0.5f, 6, t * 0.3f);
+    } else if (b.kind == Body::Hole) {
+    } else if (b.mass > 0) {
       g.spot(at, r * 5.5f, c * (s.hdr ? 0.24f : 0.34f)), g.spot(at, r * 2.0f, c * (s.hdr ? 0.22f : 0.45f));
       g.rays(at, r * 4.2f, c * (0.16f + 0.05f * pulse(t, 0.9f)), 10, t * 0.05f + i);
     } else {
@@ -516,7 +604,7 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
       // a brass hoop says: you can hold this. it warms as a hand comes near.
       float near = 0;
       for (int k = 0; k < 2; k++) near = std::max(near, p.sunIn[k] == (int)i ? 1.0f : std::clamp(1.6f - len(s.hands[k].pos - at) / play::kGrabSun, 0.0f, 0.6f));
-      const float R = r * 1.75f;
+      const float R = b.kind == Body::Pulsar ? 0.055f : b.kind == Body::Hole ? r * 2.6f : r * 1.75f;
       m.mesh(ring, move(at) * turn({1, 0.3f, 0}, 1.2f + 0.3f * std::sin(t * 0.5f)) * turn({0, 0, 1}, t * 0.4f) * scaled(R, R, R), 0, mix({0.9f, 0.62f, 0.30f}, {1.6f, 1.2f, 0.7f}, near));
       if (near > 0) g.spot(at, r * 3.2f, kGold * (0.35f * near));
     }
@@ -622,6 +710,28 @@ void drawHands(Painter &m, Glow &g, const Scene &s) {
 
 int glyph(unsigned char c) { return c >= 32 && c < 127 ? c - 32 : '?' - 32; }
 
+constexpr float kHoleBall = 5.6f;  // radii of the hole
+// pre: depth func LEQUAL, no depth write, after the sky. returns the lens for the star shader (one hole: the nearest wins nothing, first is enough)
+void drawHoles(const Mat4 &vp, V3 eye, const Scene &s, float lens[4]) {
+  if (!s.play) return;
+  for (const Body &b : s.play->bodies) {
+    if (b.kind != Body::Hole) continue;
+    const V3 to = b.pos - eye;
+    const float R = bodyRadius(b) * kHoleBall, d = len(to);
+    if (d < R * 1.05f) continue;  // the eye inside the ball: only the black disc is left
+    const V3 n = unit(to);
+    lens[0] = n.x, lens[1] = n.y, lens[2] = n.z, lens[3] = std::sqrt(1 - R * R / (d * d));
+    glUseProgram(holeProg);
+    glUniformMatrix4fv(loc(holeProg, "vp"), 1, GL_FALSE, vp.m);
+    glUniform4f(loc(holeProg, "hole"), b.pos.x, b.pos.y, b.pos.z, R), glUniform3f(loc(holeProg, "eye"), eye.x, eye.y, eye.z);
+    glUniform1f(loc(holeProg, "t"), s.clock), glUniform1f(loc(holeProg, "rs"), bodyRadius(b));
+    glEnable(GL_CULL_FACE), glCullFace(GL_FRONT);  // each pixel once: the far half of the ball, which stays before the eye the longest
+    glBindVertexArray(ball.vao);
+    glDrawArrays(GL_TRIANGLES, 0, ball.verts);
+    glDisable(GL_CULL_FACE);
+  }
+}
+
 void addText(std::vector<float> &v, const Text &t) {
   using namespace fontatlas;
   const float k = t.em / kEm, base = t.y - 0.36f * t.em;
@@ -645,7 +755,7 @@ float textWidth(const std::string &s, float em) {
 
 bool init() {
   meshProg = program(kMeshVs, kMeshFs), skyProg = program(kSkyVs, kSkyFs), bakeProg = program(kBakeVs, kBakeFs), starProg = program(kStarVs, kStarFs);
-  netProg = program(kNetVs, kNetFs), glowProg = program(kGlowVs, kGlowFs), textProg = program(kGlowVs, kTextFs);
+  holeProg = program(kHoleVs, kHoleFs), netProg = program(kNetVs, kNetFs), glowProg = program(kGlowVs, kGlowFs), textProg = program(kGlowVs, kTextFs);
   glCreateVertexArrays(1, &emptyVao);
   makeMeshes();
   glCreateBuffers(1, &glowVbo);
@@ -709,12 +819,14 @@ void draw(const Mat4 &vp, const Scene &s) {
   glBindTextureUnit(0, skyTex);
   glBindVertexArray(emptyVao);
   glDrawArrays(GL_TRIANGLES, 0, 3);
+  float lens[4] = {0, 0, 0, 2};
+  drawHoles(far, m.eye, s, lens);
   glDepthFunc(GL_LESS);
 
   glowState(true);
   glUseProgram(starProg);
   glUniformMatrix4fv(loc(starProg, "vp"), 1, GL_FALSE, vp.m);
-  glUniform3f(loc(starProg, "eye"), eye.x, eye.y, eye.z), glUniform1f(loc(starProg, "t"), s.clock);
+  glUniform3f(loc(starProg, "eye"), eye.x, eye.y, eye.z), glUniform1f(loc(starProg, "t"), s.clock), glUniform4fv(loc(starProg, "lens"), 1, lens);
   glBindVertexArray(stars.vao);
   glDrawArrays(GL_TRIANGLES, 0, stars.verts);
   if (s.play && s.sheet > 0) {
