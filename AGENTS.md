@@ -1,0 +1,34 @@
+# AGENTS.md: how Perihelion works (for AI assistants extending it)
+
+Perihelion = gravity puzzle and music toy for PS5 (jailbroken) + PS VR2 + Sense controllers. Pull a comet back like a sling, let go, real gravity bends it; wake every
+star with ONE comet. Suns in brass hoops can be carried. Each star rings a note: a solution is a tune. Free play (the Orrery): orbits that cross a ring sing.
+Idea, design, code, art, sound: Claude. Testing: shwan-ps5. C++17, OpenGL 4.6, SDL2 on desktop. Title ID PPSA99985. GPL-3.0-or-later.
+Built on Pulse's platform/ layer. Comments are dense, contract-style, for AI readers: `!` hazard, `W:` why, `U:` units, `CS:` space, `T:` threads.
+
+## commands
+- `make play` desktop: mouse = right hand (left button trigger, right button grip), Q/E away/nearer. `./build/perihelion [--start N|title|levels|options|help|credits|pause|orrery]
+  [--shot SECONDS out.ppm] [--vr] [--size W H] [--bare] [--cover] [--video out.mp4]`. a number for --start = that level (0..35) played by the Bot.
+- `make test`: physics, all 36 levels (solvable, forgiving, need gravity), the whole hands->launch->solve loop at 60 and 47 Hz, the Orrery. must pass before any push.
+- levels: `make forge && ./build/forge 8 [seed] > core/levels.inc && make test` (~50 s). art: `bash tools/art.sh`.
+- console: `bash ps5/build.sh` (dev, logs to this PC over UDP 9023: not for sharing), `bash ps5/release.sh` (shareable zip, no network code).
+- ! never copy to a console, push or publish without the user's explicit go, each time. FTP target when told: `/mnt/usb0/PPSA99985/`, game closed.
+
+## map
+- core/orbit.{h,cpp}: physics and rules, deterministic, fixed kDt, kick-drift-kick (orbits stay closed). core/levels.inc GENERATED.
+- tools/forge.cpp: invents levels: random sky -> random throw -> stars hung on its path -> kept only if near misses work often enough and the world's idea is needed.
+- game/play.{h,cpp}: hands -> comets, suns, events (class Play); class Bot = scripted hands that solve any level (tests, WATCH, pictures).
+- game/synth.{h,cpp}: all sound, no samples: bells, plucks, pad, reverb. lock-free ring from the main thread.
+- game/main.cpp: screens, input, options, save.txt, event -> sound/haptics, headset and flat loops, --shot/--video.
+- render/render.cpp: everything drawn; render/post.cpp: TV bloom + FXAA (never in VR). platform/: headset, pad, audio (see docs/PS5-VR2-NOTES.md).
+
+## numbers that make the feel
+kGravity .35, kSlow .6 (comets run at 0.6 real time), kPullGain 6 /s, kMaxSpeed 2.2 m/s, kStarReach .075 m, kGrabCradle .17, kGrabSun .16, preview .75 s.
+changing the first, kMaxSpeed or kStarReach => forge new levels. A hand's error is modelled as 2.3 deg and 4 % (forge shaky(), test 3): UNVERIFIED on hardware.
+
+## rendering rules
+order: solid -> baked sky at the far plane -> stars -> net -> one additive batch -> text. GL on the console does not clip at the eye plane: short pieces, drop near ones.
+no bloom in the headset: glows are sprites. nebula baked per world into a 1536^2 octahedral map (bakeSky). Both eyes ~2-3 ms on a laptop Iris Xe.
+
+## unverified on hardware (first test should answer)
+frame rate and any picture at all on the console; baking to a texture in VR; haptics felt or not; reach of cradle and suns for a real arm; sling accuracy; text size;
+grip = L1/R1 bits; whether losing tracking mid-pull behaves. ideas waiting for that: 4x MSAA in the headset, a gentler or longer preview, more worlds.

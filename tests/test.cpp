@@ -1,0 +1,116 @@
+// make test. physics, every level, and the whole game loop played by the Bot through its hands.
+#include <cstdio>
+#include <random>
+
+#include "../game/play.h"
+using namespace orbit;
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; std::printf("FAIL %d: ", __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
+
+static int count(const std::vector<play::Event> &e, play::Event::Kind k) { int n = 0; for (auto &x : e) n += x.kind == k; return n; }
+
+int main() {
+  // 1. a circle stays a circle for two minutes (the Orrery's music depends on it)
+  {
+    Level l{};
+    Body b; b.pos = kCentre; l.bodies = {b};
+    Flight f; f.p = kCentre + V3{0.35f, 0, 0}; f.v = {0, std::sqrt(kGravity / 0.35f), 0};
+    float lo = 9, hi = 0;
+    while (f.t < 120 && f.state == Flight::Flying) step(l, l.bodies, f, 200), lo = std::min(lo, len(f.p - kCentre)), hi = std::max(hi, len(f.p - kCentre));
+    CHECK(f.t >= 119 && lo > 0.33f && hi < 0.37f, "orbit drifts: %.3f..%.3f at %.0f s", lo, hi, f.t);
+  }
+  // 2. falling straight in burns; flying straight out is lost
+  {
+    Level l{};
+    Body b; b.pos = kCentre; l.bodies = {b};
+    Flight f; f.p = kCentre + V3{0.4f, 0, 0};
+    fly(l, l.bodies, f);
+    CHECK(f.state == Flight::Burnt, "state %d", f.state);
+    Flight g; g.p = kCentre + V3{0.4f, 0, 0}; g.v = {2.2f, 0, 0};
+    fly(l, l.bodies, g);
+    CHECK(g.state == Flight::Lost, "state %d", g.state);
+  }
+  // 3. every level: solvable, forgiving enough, needs its gravity
+  CHECK(levels().size() == kWorlds * kPerWorld, "%zu levels", levels().size());
+  std::mt19937 rng(7);
+  std::normal_distribution<float> n(0, 1);
+  for (size_t i = 0; i < levels().size(); i++) {
+    const Level &l = levels()[i];
+    const auto bodies = solvedBodies(l);
+    Flight f; f.p = l.cradle, f.v = l.throwV;
+    CHECK(fly(l, bodies, f), "%zu %s: known throw fails", i, l.name);
+    CHECK(len(l.throwV) <= kMaxSpeed && l.throwV.x == l.throwV.x, "%zu speed", i);
+    Flight s; s.p = l.cradle, s.v = l.throwV;
+    CHECK(!fly(l, {}, s), "%zu %s: solved without gravity", i, l.name);
+    int ok = 0;
+    for (int k = 0; k < 300; k++) {
+      const float v = len(l.throwV);
+      Flight q; q.p = l.cradle;
+      q.v = (unit(l.throwV) + V3{n(rng), n(rng), n(rng)} * 0.028f) * (v * (1 + 0.04f * n(rng)));
+      ok += fly(l, bodies, q);
+    }
+    CHECK(ok >= 75, "%zu %s: only %d%% of near misses work", i, l.name, ok / 3);
+    std::printf("%2zu %-18s stars %zu  forgives %3d%%  first try %.1f s%s\n", i, l.name, l.stars.size(), ok / 3, f.t, i % 6 == 5 ? "\n" : "");
+    // 4. the same through the hands, at the console's frame rate and an uneven one
+    for (float dt : {1 / 60.0f, 1 / 47.0f}) {
+      play::Play p;
+      p.start(l);
+      play::Bot bot(l);
+      std::vector<play::Event> e;
+      for (float t = 0; t < bot.launchTime() + kLife / play::kSlow && !p.solved(); t += dt) {
+        play::Hand h[2];
+        bot.hands(t, h);
+        p.update(dt, h, e);
+      }
+      CHECK(p.solved() && p.throws == 1, "%zu %s: bot at %.0f Hz: solved %d, %d throws", i, l.name, 1 / dt, p.solved(), p.throws);
+      CHECK(count(e, play::Event::Star) == (int)l.stars.size() && count(e, play::Event::Solved) == 1, "%zu events", i);
+    }
+  }
+  // 5. hands: nothing far from the cradle, a tiny pull cancels, a miss puts the stars back to sleep, suns lock
+  {
+    play::Play p;
+    const Level &l = levels()[12];
+    p.start(l);
+    std::vector<play::Event> e;
+    play::Hand h[2];
+    h[1].tracked = h[0].tracked = true;
+    auto run = [&](float t) { for (; t > 0; t -= 1 / 60.0f) p.update(1 / 60.0f, h, e); };
+    h[1].pos = l.cradle + V3{0, -0.4f, 0}; h[1].trigger = true; run(0.1f);
+    CHECK(p.holder < 0, "took a comet from afar");
+    h[1].trigger = false; run(0.1f);
+    h[1].pos = l.cradle; h[1].trigger = true; run(0.1f); h[1].trigger = false; run(0.1f);
+    CHECK(count(e, play::Event::Cancel) == 1 && p.throws == 0, "tiny pull launched");
+    h[1].trigger = true; run(0.1f); h[1].pos = l.cradle + V3{0.2f, 0, 0.2f} * (l.cradle.x < p.bodies[0].pos.x ? 1 : -1); run(0.1f);
+    CHECK(!p.aim.empty(), "no preview");
+    h[1].trigger = false; run(0.2f);
+    CHECK(p.throws == 1 && p.comets.size() == 1, "no comet");
+    h[0].pos = p.bodies[0].pos; h[0].grip = true; run(0.05f);
+    CHECK(p.comets.empty() && p.sunIn[0] == 0, "taking a sun must call the comet back");
+    h[0].pos = {9, 9, 9}; run(0.05f);
+    CHECK(p.bodies[0].pos.x <= 0.9f && p.bodies[0].pos.y <= 2.0f, "sun out of reach");
+    for (float a : p.litAt) CHECK(a < 0, "star still lit");
+  }
+  // 6. the Orrery: suns made and dropped, a comet in orbit keeps singing, never more than the maximum
+  {
+    play::Play p;
+    p.startOrrery();
+    std::vector<play::Event> e;
+    play::Hand h[2];
+    h[0].tracked = h[1].tracked = true;
+    auto run = [&](float t) { for (; t > 0; t -= 1 / 60.0f) p.update(1 / 60.0f, h, e); };
+    for (int i = 0; i < 20; i++) {
+      h[1].pos = {0.35f, 1.35f, -0.85f}; h[1].trigger = true; run(0.05f);
+      h[1].pos = h[1].pos - V3{0, 1.0f / play::kPullGain, 0}; run(0.05f); h[1].trigger = false; run(0.05f);
+    }
+    CHECK((int)p.comets.size() <= play::kMaxComets, "%zu comets", p.comets.size());
+    e.clear(); run(30);
+    CHECK(count(e, play::Event::Note) > 60, "%d notes in 30 s", count(e, play::Event::Note));
+    for (int i = 0; i < 6; i++) { h[0].pos = {-0.6f + 0.2f * i, 1.7f, -0.5f}; h[0].grip = true; run(0.05f); h[0].grip = false; run(0.05f); }
+    CHECK((int)p.bodies.size() == play::kMaxSuns, "%zu suns", p.bodies.size());
+    for (int i = 0; i < 8; i++) { h[0].pos = p.bodies.back().pos; h[0].grip = true; run(0.05f); h[0].pos.y = 0.3f; run(0.05f); h[0].grip = false; run(0.05f); }
+    CHECK(p.bodies.size() == 1, "%zu suns left, must keep one", p.bodies.size());
+  }
+  std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+  return failures != 0;
+}

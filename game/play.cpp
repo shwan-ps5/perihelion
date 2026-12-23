@@ -1,0 +1,199 @@
+#include "play.h"
+
+#include <algorithm>
+
+namespace play {
+using namespace orbit;
+
+void Play::start(const Level &l) {
+  const bool t = throwing, p = preview;
+  const Hand h0 = was[0], h1 = was[1];  // a trigger still held from before must not count as pressed
+  *this = Play();
+  throwing = t, preview = p, was[0] = h0, was[1] = h1;
+  level = l, bodies = l.bodies;
+  litAt.assign(l.stars.size(), -1);
+}
+
+void Play::startOrrery() {
+  Level l{};
+  l.name = "The Orrery", l.cradle = {0, 1.2f, -0.5f};
+  Body b;
+  b.pos = b.sol = {0, 1.35f, -0.85f}, b.mass = 1, b.movable = true;
+  l.bodies = {b};
+  start(l);
+  orrery = true;
+}
+
+int noteAt(V3 p) {
+  const V3 d = p - kCentre;
+  return std::clamp((int)(std::sqrt(d.y * d.y + d.z * d.z) * 16), 0, 14);
+}
+
+// the sling: from the hand back through the anchor. a throw: the hand's own speed, over the last 0.08 s.
+V3 Play::launchVelocity(int side, V3 hand) const {
+  V3 v;
+  if (!throwing) v = (anchor - hand) * kPullGain;
+  else if (track[side].size() > 1) {
+    const auto &a = track[side].front(), &b = track[side].back();
+    if (b.first > a.first) v = (b.second - a.second) * (1.0f / (b.first - a.first));
+  }
+  const float s = len(v);
+  return s > kMaxSpeed ? v * (kMaxSpeed / s) : v;
+}
+
+void Play::endTry() {
+  if (path.size() > 10) {
+    ghosts.push_back(path);
+    if (ghosts.size() > 3) ghosts.erase(ghosts.begin());
+  }
+  path.clear();
+  if (!solved()) std::fill(litAt.begin(), litAt.end(), -1.0f);
+}
+
+void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
+  dt = std::min(dt, 0.1f);
+  clock += dt;
+  auto say = [&](Event::Kind k, int side, int index, V3 pos, float power = 1) { out.push_back({k, side, index, pos, power}); };
+  for (int c = 0; c < 2; c++) {
+    const Hand &h = hands[c];
+    track[c].push_back({clock, h.pos});
+    while (track[c].size() > 2 && clock - track[c].front().first > 0.08f) track[c].pop_front();
+    const bool press = h.tracked && h.trigger && !was[c].trigger, let = !h.trigger && was[c].trigger;
+    // a comet: born in the cradle (anywhere in the Orrery), let go to launch
+    if (press && holder < 0 && !solved() && sunIn[c] < 0 && (orrery || len(h.pos - level.cradle) < kGrabCradle)) {
+      holder = c, anchor = orrery ? h.pos : level.cradle, tick = 0;
+      say(Event::Take, c, 0, anchor);
+    }
+    if (holder == c) {
+      const V3 v = launchVelocity(c, h.pos);
+      const float power = len(v) / kMaxSpeed;
+      const int t = (int)(power * 10);
+      if (!throwing && t != tick) tick = t, say(Event::Tick, c, t, h.pos, power);
+      aim.clear();
+      if (!throwing && preview && len(v) > 0.25f) {
+        Flight f;
+        f.p = anchor, f.v = v;
+        Level bare = level;
+        bare.stars.clear();
+        fly(bare, bodies, f, &aim, 8, 0.75f);
+      }
+      if (let) {
+        holder = -1, aim.clear();
+        if (len(v) < 0.25f) say(Event::Cancel, c, 0, h.pos);
+        else {
+          if (!orrery) endTry(), comets.clear();
+          if ((int)comets.size() >= kMaxComets) comets.erase(comets.begin());
+          Comet k;
+          k.f.p = throwing ? h.pos : anchor, k.f.v = v, k.hue = 0.13f * hue++;
+          comets.push_back(k);
+          throws++;
+          say(Event::Launch, c, 0, k.f.p, power);
+        }
+      }
+    }
+    // suns: grip near one. in a puzzle they are fixed while a comet flies, so taking one calls the comet back.
+    if (h.tracked && h.grip && !was[c].grip && holder != c && !solved()) {
+      int best = -1;
+      float d = kGrabSun;
+      for (int i = 0; i < (int)bodies.size(); i++)
+        if (bodies[i].movable && i != sunIn[1 - c] && len(bodies[i].pos - h.pos) < d) d = len(bodies[i].pos - h.pos), best = i;
+      if (best < 0 && orrery && (int)bodies.size() < kMaxSuns) {
+        Body b;
+        b.pos = b.sol = h.pos, b.mass = 0.7f, b.movable = true;
+        bodies.push_back(b), best = (int)bodies.size() - 1;
+      }
+      if (best >= 0) {
+        if (!orrery && !comets.empty()) endTry(), comets.clear();
+        sunIn[c] = best, grabOffset[c] = bodies[best].pos - h.pos;
+        say(Event::SunTaken, c, best, bodies[best].pos);
+      }
+    }
+    if (sunIn[c] >= 0) {
+      Body &b = bodies[sunIn[c]];
+      const V3 p = h.pos + grabOffset[c];
+      b.pos = {std::clamp(p.x, -0.9f, 0.9f), std::clamp(p.y, 0.6f, 2.0f), std::clamp(p.z, -1.5f, -0.2f)};
+      if (!h.grip) {
+        // let go under the sheet: it is gone (free play only, and never the last)
+        if (orrery && b.pos.y < 0.72f && bodies.size() > 1) {
+          say(Event::SunGone, c, sunIn[c], b.pos);
+          bodies.erase(bodies.begin() + sunIn[c]);
+          if (sunIn[1 - c] > sunIn[c]) sunIn[1 - c]--;
+        } else {
+          if (b.pos.y < 0.8f) b.pos.y = 0.8f;
+          say(Event::SunDropped, c, sunIn[c], b.pos);
+        }
+        sunIn[c] = -1;
+      }
+    }
+    was[c] = h;
+  }
+
+  // the comets, in whole physics steps
+  acc += dt * kSlow;
+  trailAcc += dt;
+  while (acc >= kDt) {
+    acc -= kDt;
+    for (Comet &k : comets) {
+      if (k.f.state != Flight::Flying) continue;
+      const V3 before = k.f.p;
+      step(level, bodies, k.f, orrery ? 120 : solved() ? 1e9f : kLife);
+      if (k.f.jumped) k.trail.push_back({0, -99, 0}), say(Event::Gate, -1, 0, k.f.p);
+      if (orrery && (before.x < kCentre.x) != (k.f.p.x < kCentre.x)) say(Event::Note, -1, noteAt(k.f.p), k.f.p, std::min(1.0f, len(k.f.v) / 2));
+      if (k.f.lastStar >= 0) {
+        litAt[k.f.lastStar] = clock;
+        int lit = 0;
+        for (float a : litAt) lit += a >= 0;
+        say(Event::Star, -1, lit, level.stars[k.f.lastStar]);
+        if (lit == (int)litAt.size()) solvedAt = clock, say(Event::Solved, -1, throws, k.f.p);
+      }
+      if (k.f.state != Flight::Flying) {
+        say(k.f.state == Flight::Burnt ? Event::Burnt : Event::Lost, -1, 0, k.f.p);
+        if (!orrery) endTry();
+      }
+    }
+  }
+  while (trailAcc >= 1.0f / 60) {
+    trailAcc -= 1.0f / 60;
+    for (Comet &k : comets) {
+      if (k.f.state == Flight::Flying) {
+        k.trail.push_back(k.f.p);
+        if (!orrery && !solved()) path.push_back(k.f.p);
+      } else if (!k.trail.empty()) k.trail.pop_front();
+      while ((int)k.trail.size() > kTrail) k.trail.pop_front();
+    }
+  }
+  comets.erase(std::remove_if(comets.begin(), comets.end(), [](const Comet &k) { return k.f.state != Flight::Flying && k.trail.empty(); }), comets.end());
+}
+
+// timetable: each movable sun takes 1.6 s (reach, grip, carry, let go) with the left hand, then the right reaches the cradle, pulls and lets go.
+float Bot::launchTime() const {
+  float t = 0.3f;
+  for (const Body &b : level.bodies) t += b.movable ? 1.6f : 0;
+  return t + 1.6f;
+}
+
+void Bot::hands(float t, Hand out[2]) const {
+  auto mix = [](V3 a, V3 b, float u) { u = std::clamp(u, 0.0f, 1.0f), u = u * u * (3 - 2 * u); return a + (b - a) * u; };
+  const V3 rest[2] = {{-0.25f, 1.0f, -0.35f}, {0.25f, 1.0f, -0.35f}};
+  for (int c = 0; c < 2; c++) out[c] = Hand(), out[c].pos = rest[c], out[c].tracked = true;
+  float at = 0.3f;
+  V3 from = rest[0];
+  for (const Body &b : level.bodies) {
+    if (!b.movable) continue;
+    if (t >= at && t < at + 1.6f) {
+      const float u = t - at;
+      out[0].pos = u < 0.5f ? mix(from, b.pos, u / 0.45f) : mix(b.pos, b.sol, (u - 0.6f) / 0.7f);
+      out[0].grip = u > 0.5f && u < 1.5f;
+      return;
+    }
+    if (t >= at + 1.6f) from = b.sol;
+    at += 1.6f;
+  }
+  out[0].pos = mix(from, rest[0], (t - at) / 0.5f);
+  const V3 back = level.cradle - level.throwV * (1 / kPullGain);
+  const float u = t - at;
+  out[1].pos = u < 0.5f ? mix(rest[1], level.cradle, u / 0.45f) : u < 1.8f ? mix(level.cradle, back, (u - 0.6f) / 0.7f) : mix(back, rest[1], (u - 1.8f) / 0.6f);
+  out[1].trigger = u > 0.5f && u < 1.6f;
+}
+
+}  // namespace play

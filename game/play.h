@@ -1,0 +1,83 @@
+#pragma once
+// What the hands do to the sky: launch comets, move suns, wake stars. platform-free: main.cpp feeds it hand states and turns its events into
+// sound, buzz and light; tests/ and the demo feed it scripted hands. T: main thread only.
+#include <deque>
+#include <vector>
+
+#include "../core/orbit.h"
+
+namespace play {
+using orbit::V3;
+
+struct Hand {
+  V3 pos;                               // the pinch point, scene space
+  bool trigger = false, grip = false, tracked = false;
+};
+struct Event {
+  enum Kind { Take, Tick, Launch, Cancel, Star, Burnt, Lost, Solved, SunTaken, SunDropped, SunGone, Gate, Note } kind;
+  int side = -1;    // hand, or -1
+  int index = 0;    // Star: how many are lit now (1..). Note: step of the scale. Tick: 0..10 how far the pull is
+  V3 pos;
+  float power = 1;  // 0..1
+};
+struct Comet {
+  orbit::Flight f;
+  std::deque<V3> trail;  // newest last, a point every 1/60 s; {0,-99,0} marks a jump through a gate
+  float hue = 0;
+};
+constexpr int kTrail = 150, kMaxComets = 12, kMaxSuns = 4;
+constexpr float kSlow = 0.6f;                      // game seconds per real one: comets glide, and a tune has time to be heard
+constexpr float kPullGain = 6.0f;                  // launch speed per metre pulled back
+constexpr float kGrabCradle = 0.17f, kGrabSun = 0.16f;
+
+class Play {
+ public:
+  void start(const orbit::Level &l);  // a puzzle
+  void startOrrery();                 // free play: launch anywhere, make suns, comets that cross the ring sing
+  void update(float dt, const Hand hands[2], std::vector<Event> &out);
+  void clearComets() { comets.clear(); }
+
+  bool throwing = false;  // Options LAUNCH: false = pull back like a sling, true = a real throw
+  bool preview = true;    // the first part of the path is shown while a sling is held
+
+  // for drawing
+  orbit::Level level;
+  std::vector<orbit::Body> bodies;
+  std::vector<Comet> comets;
+  std::vector<std::vector<V3>> ghosts;  // the paths of the last few tries
+  std::vector<V3> path;                 // the whole path of the present try, then of the solution
+  std::vector<V3> aim;                  // the preview
+  std::vector<float> litAt;             // per star: s (clock) when it woke, < 0 asleep
+  float clock = 0, solvedAt = -1;
+  int throws = 0;
+  bool orrery = false;
+  int holder = -1;                      // hand holding a comet
+  V3 anchor;                            // where the sling is fixed
+  int sunIn[2] = {-1, -1};              // body held by each hand
+  bool solved() const { return solvedAt >= 0; }
+  float flightTime() const { return !orrery && !comets.empty() ? comets[0].f.t : 0; }  // of the moving suns
+  V3 launchVelocity(int side, V3 hand) const;
+
+ private:
+  Hand was[2];
+  std::deque<std::pair<float, V3>> track[2];  // hand positions of the last 0.1 s
+  V3 grabOffset[2];
+  float acc = 0, trailAcc = 0;
+  int tick = 0, hue = 0;
+  void endTry();
+};
+
+// step of a pentatonic scale for a comet crossing the Orrery's ring at p: low near the middle, high outside.
+int noteAt(V3 p);
+
+// Scripted hands that solve a level the way a player would: moves the suns, then slings the comet. For tests, pictures and the demo.
+class Bot {
+ public:
+  explicit Bot(const orbit::Level &l) : level(l) {}
+  void hands(float t, Hand out[2]) const;  // t: s since the level started
+  float launchTime() const;
+ private:
+  orbit::Level level;
+};
+
+}  // namespace play
