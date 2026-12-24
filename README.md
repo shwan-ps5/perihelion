@@ -8,7 +8,7 @@ One throw past a black hole, one through a supernova, and the Orrery, where you 
 
 ![Playing: a black hole, a supernova and the Orrery](docs/media/play.webp)
 
-Download with sound: [the 30 second trailer](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-trailer.mp4) (9 MB), [the opening in full HD](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-intro.mp4) (2 MB). Filmed from the TV view, played by the game's own demo.
+**[Full HD trailer, with sound (15 MB)](https://github.com/shwan-ps5/perihelion/releases/download/01.000.000/perihelion-trailer-1080p.mp4)**. [Smaller version](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-trailer.mp4) (9 MB), or just [the opening, in full HD](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-intro.mp4) (2 MB). Filmed from the TV view, played by the game's own demo.
 
 A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and Sense controllers. You stand among small burning suns. Hold the trigger, pull back like a sling and let go: real gravity bends your comet's path. Wake every sleeping star with a single comet, and the sky plays you its tune.
 
