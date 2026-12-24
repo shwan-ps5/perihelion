@@ -2,7 +2,13 @@
 
 *The closest a comet comes to its sun.*
 
-![The opening: a comet writes the title in stars](docs/images/opening.jpg)
+![The opening: a comet swings round a sun and writes the title in stars](docs/media/intro.webp)
+
+One throw past a black hole, one through a supernova, and the Orrery, where you build a sky of your own:
+
+![Playing: a black hole, a supernova and the Orrery](docs/media/play.webp)
+
+Download with sound: [the 30 second trailer](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-trailer.mp4) (9 MB), [the opening in full HD](https://github.com/shwan-ps5/perihelion/raw/main/docs/media/perihelion-intro.mp4) (2 MB). Filmed from the TV view, played by the game's own demo.
 
 A gravity puzzle you play with your hands, for a jailbroken PS5 with PS VR2 and Sense controllers. You stand among small burning suns. Hold the trigger, pull back like a sling and let go: real gravity bends your comet's path. Wake every sleeping star with a single comet, and the sky plays you its tune.
 

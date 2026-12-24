@@ -31,7 +31,7 @@ enum class Screen { Intro, Title, Levels, Playing, Pause, Options, Help, Credits
 Screen screen = Screen::Title, optionsFrom = Screen::Title;
 play::Play game, backdrop;          // the one being played; the little sky behind the menus
 int levelNo = 0, sel = 0, pageNo = 0;
-bool bare = false, cover = false;  // pictures without words (launcher art)
+bool bare = false, cover = false, filming = false;  // pictures without words (launcher art)
 bool demo = false, quit = false, vrOn = false, centred = false;
 bool seen = false;   // the opening film has been shown (saved)
 float introT = 0;
@@ -488,7 +488,7 @@ void compose(render::Scene &s) {
       high(std::string(orbit::kWorldNames[w]) + "  " + std::to_string(i + 1) + " OF 6", 2.31f, 0.055f, kDim);
       // a first word about each new thing; the opening sky teaches the sling step by step
       const char *say = nullptr;
-      if (demo) say = "ANY BUTTON: BACK TO THE MENU";
+      if (demo) say = filming ? nullptr : "ANY BUTTON: BACK TO THE MENU";
       else if (levelNo == 0) say = game.holder >= 0 ? (throwing ? "THROW IT!" : tap ? "PULL BACK, AIM WITH THE DOTS, PRESS AGAIN" : "PULL BACK, AIM WITH THE DOTS, LET GO") : game.throws ? "WAKE BOTH STARS WITH ONE COMET. TRY AGAIN!" : tap ? "PRESS THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE" : "HOLD THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE";
       else if (levelNo == 1 && game.throws < 3) say = "THE NET SHOWS WHERE SPACE IS BENT";
       else if (i == 0 && game.throws < 3) {
@@ -659,7 +659,7 @@ int main(int argc, char **argv) {
     } else if (s != "title") demo = true, startLevel(std::atoi(start));
   }
 #ifndef PLATFORM_PS5
-  if (video) return platform::poll(), film(video);
+  if (video) return filming = true, platform::poll(), film(video);
   if (shot) {
     platform::poll();
     for (float t = 0; t < shotAt; t += 1 / 60.0f) {
