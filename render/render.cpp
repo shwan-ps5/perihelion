@@ -440,6 +440,8 @@ void bakeSky(int w) {
   glGetIntegerv(GL_VIEWPORT, view);
   glBindFramebuffer(GL_FRAMEBUFFER, skyFbo);
   glViewport(0, 0, kSkySize, kSkySize);
+  const bool cut = glIsEnabled(GL_SCISSOR_TEST);
+  glDisable(GL_SCISSOR_TEST);
   glDisable(GL_DEPTH_TEST);
   glUseProgram(bakeProg);
   const SkyTint &k = kSky[w];
@@ -450,6 +452,7 @@ void bakeSky(int w) {
   glEnable(GL_DEPTH_TEST);
   glBindFramebuffer(GL_FRAMEBUFFER, fbo);
   glViewport(view[0], view[1], view[2], view[3]);
+  if (cut) glEnable(GL_SCISSOR_TEST);
   bakedWorld = w;
 }
 
@@ -661,6 +664,12 @@ void drawPlay(Painter &m, Glow &g, const Scene &s) {
     if (b.orbitR > 0) g.circle(b.pos, {1, 0, 0}, {0, 1, 0}, b.orbitR, 0.0025f, c * 0.35f, 56);
     // the empty point a pair turns round
     if (b.orbitR > 0 && i && len(b.pos - p.bodies[i - 1].pos) < 1e-4f) g.spot(b.pos, 0.012f, kWhite * 0.5f), g.beam(at, bodyAt(p.bodies[i - 1], when), 0.0015f, 0.0015f, c * 0.18f, c * 0.18f);
+    if (p.showsPlace((int)i)) {  // where it belongs: an empty hoop, breathing, and a thread to it
+      const V3 f = unit(g.eye - b.sol), x = unit(cross({0, 1, 0.001f}, f));
+      const float k = 0.55f + 0.25f * std::sin(t * 2.2f);
+      g.circle(b.sol, x, cross(f, x), r * 1.75f, 0.004f, kGold * k, 48), g.circle(b.sol, x, cross(f, x), r * 0.5f, 0.0025f, kGold * (k * 0.6f), 32);
+      g.beam(at, b.sol, 0.0015f, 0.0015f, kGold * 0.30f, kGold * 0.30f);
+    }
     if (b.movable) {
       // a brass hoop says: you can hold this. it warms as a hand comes near.
       float near = 0;

@@ -65,6 +65,9 @@ Want::find, 0.3 % -> 1.4 %). ask for `find` when forging any early sky.
 Fifth: Moth 8, Two Sisters 10. "You overestimate 3d recognition even with a headset": players see THAT they missed, not on which side in depth. => Play::findGaps: a line from the
 way to each star it passes within 0.35 m (aimGaps while aiming, missGaps after a miss; SHOW THE WAY turns them off); 1 s of dots from the start; worlds in the order of the tester's throws,
 then of tools/find.cpp; the six skies under 0.2 % forged again (Want::find >= 0.35 % everywhere). Any new kind of level needs a depth cue that works without judging distance by eye.
+Sixth (2026-12-25): stuck on Crook (9), Lost Lamb (3), Fold (3): the log shows only triggers, never a grip: they did not know the sun moves (it was said once, small, on the Crook only). With the suns
+left alone 0 of 12000 throws win any sky of world 3. => Play::sunWaits: said big on every such sky until the sun has moved; Play::showsPlace: after kPlaceAfter misses an empty hoop marks its place, and a
+sun let go within kPlaceSnap settles there. rule: whatever a sky cannot be won without must be said on every sky, until it is done. pictures: --start play12, --start stuck12.
 Known: scePadSetVibration on the Sense pads answers 0x80920003 (invalid handle): no buzz is felt. nothing may depend on it.
 
 ## unverified on hardware (not reported yet)

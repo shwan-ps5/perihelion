@@ -28,6 +28,8 @@ struct Comet {
 constexpr int kTrail = 150, kMaxComets = 12, kMaxSuns = 4;
 constexpr float kSlow = 0.6f;                      // game seconds per real one: comets glide, and a tune has time to be heard
 using orbit::kPullGain;
+constexpr int kPlaceAfter = 3;
+constexpr float kPlaceSnap = 0.07f;                 // a sun let go this near its marked place settles into it
 constexpr float kGrabCradle = 0.17f, kGrabSun = 0.16f;
 
 class Play {
@@ -69,6 +71,9 @@ class Play {
   float flightTime() const { return !orrery && !comets.empty() ? comets[0].f.t : 0; }  // of the moving suns
   V3 launchVelocity(int side, V3 hand) const;
   V3 held(V3 hand) const { return throwing ? hand + lend : anchor + (hand + lend - anchor) * pull; }  // where the sling's end is for a hand at `hand`
+  // a sky with a hooped sun cannot be won with the sun where it starts: a player who missed that threw 15 times at three of them.
+  bool sunWaits() const;                // true until every hooped sun has been moved
+  bool showsPlace(int body) const;      // after kPlaceAfter misses: a faint hoop marks where the known solution has this sun
   int sunFor(int side, V3 hand) const;  // the sun a grip would take, or -1
   void settle(const Hand hands[2]);     // call while in a menu: a button already down when play goes on is not a press
 

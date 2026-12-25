@@ -488,8 +488,11 @@ void compose(render::Scene &s) {
       high(std::string(orbit::kWorldNames[w]) + "  " + std::to_string(i + 1) + " OF 6", 2.31f, 0.055f, kDim);
       // a first word about each new thing; the opening sky teaches the sling step by step
       const char *say = nullptr;
+      bool big = false;
       if (demo) say = filming ? nullptr : "ANY BUTTON: BACK TO THE MENU";
       else if (levelNo == 0) say = game.holder >= 0 ? (throwing ? "THROW IT!" : tap ? "PULL BACK, AIM WITH THE DOTS, PRESS AGAIN" : "PULL BACK, AIM WITH THE DOTS, LET GO") : game.throws ? "WAKE BOTH STARS WITH ONE COMET. TRY AGAIN!" : tap ? "PRESS THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE" : "HOLD THE TRIGGER, WHEREVER YOUR HAND IS COMFORTABLE";
+      else if (game.sunIn[0] >= 0 || game.sunIn[1] >= 0) say = game.throws >= play::kPlaceAfter && preview ? "PUT IT IN THE FAINT HOOP" : "MOVE YOUR HAND, AND LET GO WHERE YOU WANT THE SUN";
+      else if (game.sunWaits() && game.holder < 0) say = tap ? "FIRST MOVE THE SUN IN THE HOOP: PRESS THE GRIP" : "FIRST MOVE THE SUN IN THE HOOP: HOLD THE GRIP", big = true;
       else if (levelNo == 1 && game.throws < 3) say = "THE NET SHOWS WHERE SPACE IS BENT";
       else if (i == 0 && game.throws < 3) {
         static const char *intro[orbit::kWorlds] = {"", "TWO SUNS, TWO PULLS", "HOLD THE GRIP AND MOVE THE HOOPED SUN. NO NEED TO REACH", "A DARK STAR PUSHES", "THE SUNS START MOVING WHEN YOU LET GO", "WHAT ENTERS ONE HOOP LEAVES BY THE OTHER",
@@ -499,7 +502,7 @@ void compose(render::Scene &s) {
       if (!say && !demo && !throwing && preview && game.throws >= 1 && game.throws < 3) say = "THIN LINES SHOW HOW FAR YOU MISSED. CLOSE THE GAP";
       if (!say && !demo && !throwing && preview && game.throws >= 3 && game.throws < 6) say = "THE DOTS REACH FURTHER WITH EVERY TRY";
       if (!say && !demo && game.throws >= 12) say = "STUCK? PAUSE, AND SKIP TO THE NEXT";
-      if (say) high(say, 2.17f, 0.062f, kGold);
+      if (say) high(say, 2.17f, big ? 0.085f : 0.062f, kGold);
       else if (game.throws) high(std::to_string(game.throws) + (game.throws == 1 ? " THROW" : " THROWS"), 2.19f, 0.055f, kDim);
     }
   }
@@ -515,8 +518,10 @@ void drawEyes(const vr::Frame &f, render::Scene &s) {
     float p[3], q[4];
     toScene(f.eye[i].pos, p), quatToScene(f.eye[i].quat, q);
     glViewport(e * i, 0, e, e);
+    glEnable(GL_SCISSOR_TEST), glScissor(e * i, 0, e, e);  // ! the console's GL lets shapes run over the viewport's edge, into the other eye
     render::draw(frustum(f.eye[i].tan, 0.05f, 150) * eyeView(p, q), s);
   }
+  glDisable(GL_SCISSOR_TEST);
 }
 // the TV and desktop camera; the mouse is mapped back through the same numbers
 constexpr float kFlatTan = 0.62f, kFlatY = 1.50f, kFlatZ = 0.42f;
@@ -656,7 +661,9 @@ int main(int argc, char **argv) {
     else if (s == "pause") startLevel(3), go(Screen::Pause);
     else if (s == "orrery") {
       game.startOrrery(), apply(), go(Screen::Playing);
-    } else if (s != "title") demo = true, startLevel(std::atoi(start));
+    } else if (s.rfind("stuck", 0) == 0) startLevel(std::atoi(start + 5)), game.throws = 3;  // a player's view after three misses
+    else if (s.rfind("play", 0) == 0) startLevel(std::atoi(start + 4));                       // and at the start
+    else if (s != "title") demo = true, startLevel(std::atoi(start));
   }
 #ifndef PLATFORM_PS5
   if (video) return filming = true, platform::poll(), film(video);

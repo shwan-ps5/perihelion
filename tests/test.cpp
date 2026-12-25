@@ -148,6 +148,34 @@ int main() {
     Flight g; g.p = l.cradle, g.v = l.throwV;
     CHECK(!fly(l, calm, g), "%zu %s: the blast does not matter", i, l.name);
   }
+  // a hooped sun has to be moved: the sky says so until it is, then marks the place, and helps it in
+  for (size_t i = 0; i < levels().size(); i++) {
+    const Level &l = levels()[i];
+    play::Play p; p.start(l);
+    std::vector<play::Event> e; play::Hand h[2]; h[0].tracked = true, h[0].pos = {-0.2f, 0.8f, -0.2f};
+    int hooped = 0;
+    for (const Body &b : l.bodies) hooped += b.movable;
+    CHECK(p.sunWaits() == (hooped > 0), "%zu %s", i, l.name);
+    if (!hooped) continue;
+    Flight left; left.p = l.cradle, left.v = l.throwV;
+    CHECK(!fly(l, l.bodies, left), "%zu %s: won without moving the sun", i, l.name);
+    for (int k = 0; k < (int)p.bodies.size(); k++) CHECK(!p.showsPlace(k), "%zu: told too soon", i);
+    p.throws = play::kPlaceAfter;
+    for (int n = 0; n < hooped; n++) {
+      h[0].grip = true, p.update(1 / 60.0f, h, e);
+      const int k = p.sunIn[0];
+      CHECK(k >= 0 && (p.showsPlace(k) || n), "%zu: no place shown", i);
+      if (k < 0) break;
+      h[0].pos = h[0].pos + p.bodies[k].sol - p.bodies[k].pos + V3{0.04f, 0.03f, 0}, p.update(1 / 60.0f, h, e);
+      h[0].grip = false, p.update(1 / 60.0f, h, e);
+      CHECK(len(p.bodies[k].pos - p.bodies[k].sol) < 1e-4f && !p.showsPlace(k), "%zu: did not settle", i);
+      h[0].pos = {-0.2f, 0.8f, -0.2f};
+      for (int j = 0; j < (int)p.bodies.size(); j++) if (p.showsPlace(j)) h[0].pos = p.bodies[j].pos;  // the next one, if there is one
+    }
+    CHECK(!p.sunWaits(), "%zu %s: still asks", i, l.name);
+    Flight f; f.p = l.cradle, f.v = l.throwV;
+    CHECK(fly(l, p.bodies, f), "%zu %s: the marked place does not win", i, l.name);
+  }
   // 5. hands: nothing far from the cradle, a tiny pull cancels, a miss puts the stars back to sleep, suns lock
   {
     play::Play p;

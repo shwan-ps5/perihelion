@@ -41,6 +41,16 @@ V3 Play::launchVelocity(int side, V3 hand) const {
   return s > kMaxSpeed ? v * (kMaxSpeed / s) : v;
 }
 
+bool Play::sunWaits() const {
+  if (orrery || solved()) return false;
+  for (size_t i = 0; i < bodies.size() && i < level.bodies.size(); i++)
+    if (bodies[i].movable && len(bodies[i].pos - level.bodies[i].pos) < 0.03f) return true;
+  return false;
+}
+bool Play::showsPlace(int i) const {
+  return !orrery && !solved() && preview && throws >= kPlaceAfter && i < (int)level.bodies.size() && bodies[i].movable && len(bodies[i].pos - bodies[i].sol) > 1e-4f;
+}
+
 int Play::sunFor(int side, V3 hand) const {
   int best = -1;
   float d = orrery ? kGrabSun : 99;  // in a puzzle the nearest, however far. in the Orrery a grip in the open makes a new one
@@ -169,6 +179,7 @@ void Play::update(float dt, const Hand hands[2], std::vector<Event> &out) {
           if (sunIn[1 - c] > sunIn[c]) sunIn[1 - c]--;
         } else {
           if (b.pos.y < 0.8f) b.pos.y = 0.8f;
+          if (showsPlace(sunIn[c]) && len(b.pos - b.sol) < kPlaceSnap) b.pos = b.sol;
           say(Event::SunDropped, c, sunIn[c], b.pos);
         }
         sunIn[c] = -1;
